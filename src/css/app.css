@@ -350,3 +350,33 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .welcome h1 { color: #1B2530; }
 .step .no { background: #1F3A5F; }
 .choice:hover { border-color: #1F3A5F; background: #F2F5F9; }
+
+/* ---------- Stage 4: voice and Claude passes ---------- */
+#voice-view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--ground); overflow: hidden; }
+.vv-body { flex: 1; overflow-y: auto; padding: 20px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.vv-col { display: flex; flex-direction: column; gap: 16px; }
+.card-s { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.card-s textarea, .card-s input { width: 100%; padding: 8px 10px; border: 1px solid #D6D3CB; border-radius: 8px; font-size: 14px; line-height: 1.5; }
+.vv-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 6px; margin-bottom: 6px; }
+.chips .chip { margin: 0 6px 6px 0; }
+.anchor { border-left: 3px solid var(--brass); background: #FCFBF8; padding: 8px 12px; margin-bottom: 10px; border-radius: 0 8px 8px 0; }
+.anchor-text { font-family: var(--serif); font-size: 15px; line-height: 1.6; margin: 4px 0; }
+.tb-claude { border-color: #1F3A5F; color: #fff; background: #1F3A5F; }
+.tb-claude:hover { background: #162B47; }
+.manuscript .ai { border-left: 3px solid #7FA3CC; padding-left: 12px; margin-left: -15px; }
+.manuscript .ai:hover { background: #F4F7FB; }
+.pass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.pass-opt { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.pass-opt span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.pass-opt.on { border-color: #1F3A5F; background: #F2F5F9; box-shadow: inset 0 0 0 1px #1F3A5F; }
+.pass-opt input { margin-right: 4px; }
+.rp-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+.rp-card.accept { border-color: #9CCBA9; background: #F6FBF7; }
+.rp-card.reject { opacity: .65; }
+.rp-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.rp-text { font-family: var(--serif); font-size: 15.5px; line-height: 1.65; }
+.rp-text del { background: #FDE7E5; color: #9A1B12; text-decoration: line-through; }
+.rp-text ins { background: #E3F1E6; color: #1E5E2F; text-decoration: none; border-bottom: 1px solid #7CBF8E; }
+.rp-actions { display: flex; justify-content: flex-end; gap: 8px; align-items: center; margin-top: 8px; }
+.rp-lists { margin-bottom: 10px; font-size: 13.5px; }
+.sc-row { padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; line-height: 1.5; }

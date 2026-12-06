@@ -57,7 +57,7 @@ function makeMemory() {
     mk(dst);
     return n;
   };
-  window.__memfs = { files, dirs };
+  if (typeof window !== "undefined") window.__memfs = { files, dirs };
   return {
     readText: async (p) => { const v = files.get(norm(p)); if (v == null) throw new Error('Not found: ' + p); return v; },
     writeText: async (p, c) => { mk(parentOf(p)); files.set(norm(p), c); },

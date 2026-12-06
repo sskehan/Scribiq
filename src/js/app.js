@@ -1,4 +1,4 @@
-// Scribiq - Stages 1-3: writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
+// Scribiq - Stages 1-4 (voice and Claude passes added): writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
 
 import { fsx, inApp } from './fsapi.js';
 import { Book } from './book.js';
@@ -13,9 +13,12 @@ import { createSourcesView, sourceCheck } from './ui/sources-view.js';
 import { openConvert } from './ui/convert.js';
 import { countStatuses } from './cite/render.js';
 import { checkQuotes, inferences } from './cite/quotes.js';
+import { loadVoice, saveVoice } from './voice/voice.js';
+import { createVoiceView } from './ui/voice-view.js';
+import { openPass } from './ui/pass-review.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -134,6 +137,7 @@ async function renderInspector() {
     <div class="field"><label for="i-status">Status</label>
       <select id="i-status">${['Draft', 'Revised', 'Final'].map((s) => `<option ${ch.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
     <div><p class="cap">Checks</p><div id="i-link"></div><div id="i-issues">${issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>'}</div></div>
+    <div id="i-voice"></div>
     <div id="i-quotes"></div>
     <div class="field"><label for="i-syn">Synopsis</label><textarea id="i-syn" rows="3" placeholder="A line or two on what this chapter covers">${escapeHtml(ch.synopsis || '')}</textarea></div>
     <div class="field"><label for="i-res">Research notes (private, never exported)</label><textarea id="i-res" rows="5" placeholder="Leads, questions, things to check">${escapeHtml(ch.research || '')}</textarea></div>
@@ -148,6 +152,7 @@ async function renderInspector() {
     <div><p class="cap">Versions of this chapter</p><div id="i-vers"><p class="help">Loading…</p></div></div>`;
   const touch = () => { app.book.touch(ch.id); scheduleSave(); };
   drawLinkButton();
+  drawVoiceBox();
   drawQuoteCheck();
   $('#i-status').addEventListener('change', (e) => { ch.status = e.target.value; touch(); });
   $('#i-syn').addEventListener('input', (e) => { ch.synopsis = e.target.value; touch(); });
@@ -234,8 +239,25 @@ function drawQuoteCheck() {
       }
     }
   };
-  for (const b of box.querySelectorAll('[data-q]')) b.addEventListener('click', () => jump(qs[+b.dataset.q].text));
-  for (const b of box.querySelectorAll('[data-i]')) b.addEventListener('click', () => jump(infs[+b.dataset.i].text));
+  for (const b of box.querySelectorAll('[data-q]')) b.addEventListener('click', () => findInText(qs[+b.dataset.q].text));
+  for (const b of box.querySelectorAll('[data-i]')) b.addEventListener('click', () => findInText(infs[+b.dataset.i].text));
+}
+
+function drawVoiceBox() {
+  const box = $('#i-voice');
+  const ch = app.book && app.book.chapter(app.currentId);
+  if (!box || !ch || !app.voice) return;
+  const ai = (String(ch.html || '').match(/<(p|h2|blockquote) class="ai"/g) || []).length;
+  const v = app.voice.version;
+  const state = !ch.voiceVersion ? '<span class="chip grey">No Claude pass yet</span>' : ch.voiceVersion === v ? `<span class="chip ok">Revised under voice guide v${v}</span>` : `<span class="chip amber">Revised under v${ch.voiceVersion}; guide is now v${v}</span>`;
+  box.innerHTML = `<p class="cap">Voice</p><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${state}<button class="btn small tb-claude" id="i-claude">Copy for Claude</button>${ai ? `<button class="btn small" id="i-allchecked">Mark ${ai} as checked</button>` : ''}</div>`;
+  $('#i-claude').addEventListener('click', () => openPass(passCtx, ch.id));
+  const all = $('#i-allchecked');
+  if (all) all.addEventListener('click', async () => {
+    if (!(await confirmBox('Mark all as checked?', `This removes the “revised by Claude” tag from ${ai} paragraph${ai > 1 ? 's' : ''} in this chapter. Do it once you have read them yourself.`, 'Mark checked'))) return;
+    ch.html = ch.html.replace(/<(p|h2|blockquote) class="ai"/g, '<$1');
+    app.book.touch(ch.id); await app.book.saveDirty(); openChapter(ch.id);
+  });
 }
 
 function drawLinkButton() {
@@ -264,15 +286,47 @@ const viewCtx = {
   refreshQuiet: () => { renderBinder(); },
 };
 
+let voiceView = null;
+let currentView = 'write';
 function showView(v) {
-  const src = v === 'sources';
-  $('#sources-view').classList.toggle('hidden', !src);
-  for (const id of ['#binder', '#centre', '#inspector', '#split-left', '#split-right']) $(id).classList.toggle('hidden', src);
-  $('#btn-sources').textContent = src ? 'Back to writing' : 'Sources';
-  $('#btn-simple').classList.toggle('hidden', src);
-  if (src) { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
+  currentView = v;
+  const other = v !== 'write';
+  $('#sources-view').classList.toggle('hidden', v !== 'sources');
+  $('#voice-view').classList.toggle('hidden', v !== 'voice');
+  for (const id of ['#binder', '#centre', '#inspector', '#split-left', '#split-right']) $(id).classList.toggle('hidden', other);
+  $('#btn-sources').textContent = v === 'sources' ? 'Back to writing' : 'Sources';
+  $('#btn-voice').textContent = v === 'voice' ? 'Back to writing' : 'Voice';
+  $('#btn-simple').classList.toggle('hidden', other);
+  if (v === 'sources') { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
+  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll() }); voiceView.render(); }
 }
-const inSources = () => !$('#sources-view').classList.contains('hidden');
+const inSources = () => currentView === 'sources';
+
+const passCtx = {
+  book: () => app.book,
+  voice: () => app.voice,
+  fsx,
+  refresh: () => refreshAll(),
+  reopen: (id) => openChapter(id),
+  findInText: (t) => findInText(t),
+};
+
+// Scroll to a passage in the open chapter and flash it.
+function findInText(text) {
+  const body = $('#body');
+  if (!body || !text) return;
+  const probe = String(text).replace(/\s+/g, ' ').trim().slice(0, 30);
+  const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.nodeValue.includes(probe) || (probe.length > 12 && n.nodeValue.includes(probe.slice(0, 12)))) {
+      const el = n.parentElement; el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); return true;
+    }
+  }
+  toast('Could not find that exact wording in the chapter.');
+  return false;
+}
 
 function refreshAll() {
   if (!app.book) return;
@@ -283,6 +337,7 @@ function refreshAll() {
     const issues = chapterIssues(ch, app.book.lib);
     $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
     drawLinkButton();
+    drawVoiceBox();
     drawQuoteCheck();
     renderVersions();
   }
@@ -319,6 +374,7 @@ const refreshSide = debounce(() => {
     const issues = chapterIssues(ch, app.book.lib);
     $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
     drawLinkButton();
+    drawVoiceBox();
     drawQuoteCheck();
   }
   renderWordbar();
@@ -594,6 +650,8 @@ function openHelp() {
     <p><b>Linking your draft's notes.</b> Press <b>Link notes to sources</b> (right-hand panel, or on the Sources screen). Choose <b>Ask Claude</b> to have Claude read a chapter's notes (copy, paste into your Claude project, paste the reply back), or the offline suggestions. Every note is shown beside your draft before you confirm it.</p>
     <p><b>Inference.</b> Select words that are your interpretation and press <b>Inference</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>). Nothing changes in print; Scribiq checks the sentence carries a word like <i>probably</i>, <i>perhaps</i> or <i>it seems</i>, so the reader can tell.</p>
     <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Quotations</b> on the right.</p>
+    <p><b>Claude passes.</b> Press <b>Claude</b> in the toolbar, choose a pass (Flow, Human, AI check or Source check), copy, paste into a new chat in your Claude project, then paste the reply back. Every change is shown word by word with checks (lost notes, changed quotations, new names or numbers, US spelling, phrases you avoid). Only what you accept is merged, and a copy of the chapter is saved in Versions first.</p>
+    <p><b>Voice guide.</b> <b>Voice</b> at the top holds your rules, style sheet, phrases to avoid and voice anchors (select a passage you like and press <b>Voice anchor</b>). Export the project pack to keep your Claude project in step.</p>
     <p><b>Editorial notes.</b> Amber boxes are your notes to yourself. They are never printed unless you export a draft copy.</p>
     <p><b>Focus mode</b> (<kbd>Ctrl</kbd>+<kbd>.</kbd>) hides the side panels.</p>
     <p><b>Chapters.</b> Drag chapters in the left panel to reorder. Numbers update by themselves. Deleted chapters go to the Trash.</p>`,
@@ -608,6 +666,8 @@ async function openBookAt(dir) {
     const book = await Book.open(dir);
     app.book = book;
     sourcesView = null;
+    voiceView = null;
+    app.voice = await loadVoice(book);
     showView('write');
     app.backups = new Backups(book);
     localStorage.setItem('scribiq.lastBook', dir);
@@ -759,7 +819,8 @@ function wire() {
   $('#status').addEventListener('click', openSettings);
   $('#btn-help').addEventListener('click', openHelp);
   $('#btn-trash').addEventListener('click', openTrash);
-  $('#btn-sources').addEventListener('click', () => showView(inSources() ? 'write' : 'sources'));
+  $('#btn-sources').addEventListener('click', () => showView(currentView === 'sources' ? 'write' : 'sources'));
+  $('#btn-voice').addEventListener('click', () => showView(currentView === 'voice' ? 'write' : 'voice'));
   const toggleSimple = () => { document.body.classList.toggle('simple'); localStorage.setItem('scribiq.simple', document.body.classList.contains('simple') ? '1' : '0'); };
   $('#btn-simple').addEventListener('click', toggleSimple);
   $('#btn-snapshot').addEventListener('click', async () => {
@@ -771,7 +832,11 @@ function wire() {
   });
   for (const b of document.querySelectorAll('#toolbar [data-cmd]')) {
     b.addEventListener('mousedown', (e) => e.preventDefault()); // keep the cursor in the text
-    b.addEventListener('click', () => app.editor && app.currentId && app.editor.command(b.dataset.cmd));
+    b.addEventListener('click', () => {
+      if (!app.editor || !app.currentId) return;
+      if (b.dataset.cmd === 'claude') { openPass(passCtx, app.currentId); return; }
+      app.editor.command(b.dataset.cmd);
+    });
   }
   document.addEventListener('selectionchange', () => app.editor && app.editor.body && app.editor.rememberCaret());
   document.addEventListener('keydown', async (e) => {
@@ -796,6 +861,12 @@ function wire() {
     confirm: (title, text) => confirmBox(title, escapeHtml(text), 'Delete note', 'danger'),
     getBook: () => app.book,
     editNote: (id, isNew) => editNote(id, isNew),
+    onAnchor: async (text) => {
+      const ch = app.book.chapter(app.currentId);
+      app.voice.anchors.push({ id: `a-${Date.now().toString(36)}`, text, from: chapterHeading(ch) });
+      await saveVoice(app.book, app.voice);
+      toast(`Added as voice anchor ${app.voice.anchors.length}. See it on the Voice screen.`);
+    },
   });
 
   // versions every N minutes while writing

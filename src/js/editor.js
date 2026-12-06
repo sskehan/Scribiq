@@ -75,9 +75,10 @@ export function cleanBlocks(root, opt = {}) {
     if (hasBlockChild(c) && t !== 'LI') { out.push(...cleanBlocks(c, opt)); continue; }
     const h = inlineHtml(c, opt).trim();
     if (!h.replace(/<br>/g, '').trim() && !/<sup class="nref/.test(h)) continue;
-    if (/^H[1-6]$/.test(t)) out.push(`<h2>${h.replace(/<\/?(strong|em)>/g, '')}</h2>`);
-    else if (t === 'BLOCKQUOTE') out.push(`<blockquote>${h}</blockquote>`);
-    else out.push(`<p>${h}</p>`);
+    const ai = c.classList && c.classList.contains('ai') ? ' class="ai"' : '';
+    if (/^H[1-6]$/.test(t)) out.push(`<h2${ai}>${h.replace(/<\/?(strong|em)>/g, '')}</h2>`);
+    else if (t === 'BLOCKQUOTE') out.push(`<blockquote${ai}>${h}</blockquote>`);
+    else out.push(`<p${ai}>${h}</p>`);
   }
   flushLoose();
   return out;
@@ -88,7 +89,8 @@ export function cleanInline(el, opt = {}) { return inlineHtml(el, opt).trim(); }
 // ---------------------------------------------------------------------------
 
 export class ChapterEditor {
-  constructor(pageEl, { onChange, onFirstChange, onNotesChanged, confirm, getBook, editNote }) {
+  constructor(pageEl, { onChange, onFirstChange, onNotesChanged, confirm, getBook, editNote, onAnchor }) {
+    this.onAnchor = onAnchor || (() => {});
     this.page = pageEl;
     this.getBook = getBook || (() => null);
     this.editNote = editNote || (() => {});
@@ -124,6 +126,7 @@ export class ChapterEditor {
     this.body.innerHTML = ch.html && ch.html.trim() ? ch.html : '<p><br></p>';
     for (const s of this.body.querySelectorAll('sup.nref')) s.setAttribute('contenteditable', 'false');
     for (const p of this.body.querySelectorAll('p')) if (!p.textContent && !p.querySelector('br,sup')) p.innerHTML = '<br>';
+    for (const el of this.body.querySelectorAll('.ai')) el.title = 'Revised by Claude. Read it, then press Mark checked.';
     document.execCommand('defaultParagraphSeparator', false, 'p');
 
     this.titleEl.addEventListener('input', () => { this.first(); ch.title = this.titleEl.value; this.onChange('title'); });
@@ -361,6 +364,19 @@ export class ChapterEditor {
       }
       case 'note': { const msg = this.addNote(); if (msg) this.onChange('message', msg); return; }
       case 'inference': { const msg = this.toggleInference(); if (msg) { this.onChange('message', msg); return; } break; }
+      case 'anchor': {
+        const sel = getSelection();
+        const text = sel && this.body.contains(sel.anchorNode) ? sel.toString().replace(/\s+/g, ' ').trim() : '';
+        if (text.split(' ').length < 15) { this.onChange('message', 'Select a passage of at least a few sentences that shows your voice, then press Voice anchor.'); return; }
+        this.onAnchor(text);
+        return;
+      }
+      case 'checked': {
+        const b = this.currentBlock();
+        if (!b || !b.classList || !b.classList.contains('ai')) { this.onChange('message', 'Put the cursor in a paragraph marked “revised by Claude” first.'); return; }
+        b.classList.remove('ai');
+        break;
+      }
     }
     this.bodyChanged();
   }

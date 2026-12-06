@@ -38,6 +38,8 @@ export function chapterIssues(ch, lib = null) {
     const bad = checkQuotes(ch, lib).filter((q) => q.status === 'mismatch').length;
     if (bad) issues.push({ level: 'red', text: `${bad} quotation${bad > 1 ? 's do' : ' does'} not match the source's transcription`, kind: 'quote' });
   }
+  const ai = (String(ch.html || '').match(/<(p|h2|blockquote) class="ai"/g) || []).length;
+  if (ai) issues.push({ level: 'blue', text: `${ai} paragraph${ai > 1 ? 's' : ''} revised by Claude, not yet checked by you`, kind: 'ai' });
   const ed = (String(ch.html || '').match(/class="ednote"/g) || []).length + (ch.notesEditorial || []).length;
   if (ed) issues.push({ level: 'blue', text: `${ed} editorial note${ed > 1 ? 's' : ''} to resolve` });
   return issues;

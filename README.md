@@ -1,7 +1,15 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.3.0: Stage 1 (writing and safety), Stage 2 (sources in Chicago 18th style), Stage 3 (evidence).**
+**Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
+
+### New in 0.4.0 (Stage 4: voice and Claude)
+- **Voice screen** (top bar): your rules, style sheet, phrases never to use, and **voice anchors** (select a passage you like in a chapter and press **Voice anchor**). Versioned: **Save as new version** keeps the old one.
+- **Export Claude project pack:** three files for your Claude project (voice guide, chapter summaries, project instructions).
+- **Claude** button (toolbar): choose **Flow pass**, **Human pass**, **AI check** or **Source check**, copy, paste into a new chat in your Claude project, paste the reply back.
+- **Review screen:** every changed paragraph shown word by word, with checks for notes that went missing or moved, changed quotations, removed inference marking or hedging, new names or numbers not elsewhere in the chapter, US spelling and phrases you avoid. **Accept** or **Keep mine** for each; **Merge accepted changes** saves a copy of the chapter in Versions first. Unfinished reviews are kept (**Continue reviewing**).
+- Accepted paragraphs are marked **revised by Claude** (a blue line in the margin) until a Human pass or until you press **Mark checked**. Each chapter shows which voice guide version it was last revised under.
+- **Source check** pass lists claims needing a source without changing the text, and can add the list to the chapter's research notes.
 
 ### New in 0.3.0
 - **New look:** navy and stone colours, the chapter on a white page, and drag handles to resize the chapter list and the details panel (double-click a handle to reset).
@@ -42,7 +50,7 @@ Your book is **not** stored in this repository. It lives in the folder you choos
 ### 1. Put the code on GitHub
 1. On GitHub, click **New repository**. Name it `scribiq`. Private is fine. Don't add a README. Click **Create repository**.
 2. On the new page, click **uploading an existing file**.
-3. Unzip `Scribiq-v0.3.0.zip` on your PC and open the `scribiq` folder inside it.
+3. Unzip `Scribiq-v0.4.0.zip` on your PC and open the `scribiq` folder inside it.
 4. Select **everything** in that folder (Ctrl+A), including the `.github` folder, and drag it onto the GitHub page.
 5. Wait until every file is listed, then click **Commit changes**.
 
@@ -86,6 +94,8 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 | `sources.json` | The source library |
 | `attachments` | Scans and photos attached to sources |
 | `pending-links.json` | Unfinished “link notes” suggestions |
+| `voice.json` | Your voice guide and its earlier versions |
+| `pending-pass.json` | An unfinished Claude pass review |
 | `snapshots` | Earlier versions of each chapter, and of the library (`_sources`) |
 | `trash` | Deleted chapters (restorable) |
 | `exports` | Word files you've exported |
@@ -93,6 +103,5 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 Backups are ordinary folders named `Scribiq backup <date> <title>` in your backup folder. The newest 5 are always kept.
 
 ## Coming next
-- **Stage 4:** voice guide, Copy for Claude passes (Flow, Human, AI check), review screen for Claude's rewrites
 - **Stage 5:** voice meter, whole-book audit, finished export
 - **Stage 6:** people, places and timeline from your GEDCOM
