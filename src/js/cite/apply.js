@@ -5,13 +5,14 @@
 import { markedToHtml } from './textutil.js';
 
 // Turn temp ids into real sources (reusing identical ones already in the library).
-export function materialise(proposal, lib, origin = 'draft') {
-  const map = {};
+export function materialise(proposal, lib, origin = 'draft', initial = {}) {
+  const map = { ...initial };
   return {
-    mapped(ref) { return map[ref] || null; },
+    mapped(ref) { return map[ref] && lib.get(map[ref]) ? map[ref] : null; },
+    map() { return { ...map }; },
     resolve(ref) {
       if (lib.get(ref)) return ref;
-      if (map[ref]) return map[ref];
+      if (map[ref] && lib.get(map[ref])) return map[ref];
       const s = proposal.sources[ref];
       if (!s) return null;
       const { src } = lib.addOrReuse(s.type, s.fields, origin);

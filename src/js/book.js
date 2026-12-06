@@ -10,6 +10,7 @@ import { fsx } from './fsapi.js';
 import { joinPath, newId, stamp, parseStamp } from './util.js';
 import { SourceLibrary, SOURCES_FILE } from './cite/library.js';
 import { DEFAULT_CITE_SETTINGS } from './cite/chicago.js';
+import { DEFAULT_HOUSE, tidyFields } from './cite/tidy.js';
 
 export const BOOK_FILE = 'scribiq-book.json';
 const FORMAT = 1;
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   keepDays: 30,
   snapshotEveryMins: 10,
   cite: { ...DEFAULT_CITE_SETTINGS },
+  house: { ...DEFAULT_HOUSE },
 };
 
 export class Book {
@@ -36,7 +38,11 @@ export class Book {
     this.retryTimer = null;
     this.lib = new SourceLibrary();
     this.libSnappedThisSession = false;
+    this.attachTidy();
   }
+
+  attachTidy() { this.lib.tidy = (type, fields) => tidyFields(type, fields, this.meta.settings.house); }
+  get house() { return this.meta.settings.house || DEFAULT_HOUSE; }
 
   get citeOpts() { return { ...DEFAULT_CITE_SETTINGS, ...(this.meta.settings.cite || {}) }; }
 
@@ -67,9 +73,11 @@ export class Book {
     if (meta.app !== 'Scribiq') throw new Error('That folder does not hold a Scribiq book.');
     meta.settings = { ...DEFAULT_SETTINGS, ...(meta.settings || {}) };
     meta.settings.cite = { ...DEFAULT_CITE_SETTINGS, ...(meta.settings.cite || {}) };
+    meta.settings.house = meta.settings.house && Array.isArray(meta.settings.house.replacements) ? meta.settings.house : { ...DEFAULT_HOUSE };
     const b = new Book(dir, meta);
     if (await fsx.exists(b.p(SOURCES_FILE))) {
       b.lib = SourceLibrary.fromJSON(JSON.parse(await fsx.readText(b.p(SOURCES_FILE))));
+      b.attachTidy();
     }
     const problems = [];
     for (const id of meta.binder) {
@@ -179,7 +187,14 @@ export class Book {
     await this.snapshotSources('before restore');
     const data = JSON.parse(await fsx.readText(this.p('snapshots', '_sources', file)));
     this.lib = SourceLibrary.fromJSON(data);
+    this.attachTidy();
     await this.saveSources();
+  }
+
+  // ---------- unfinished "link notes" suggestions ----------
+  async savePending(obj) { await fsx.writeText(this.p('pending-links.json'), JSON.stringify(obj || null)); }
+  async loadPending() {
+    try { return JSON.parse(await fsx.readText(this.p('pending-links.json'))); } catch (e) { return null; }
   }
 
   async writeChapter(ch) {

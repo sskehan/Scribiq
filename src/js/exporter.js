@@ -36,6 +36,7 @@ function run(text, f) {
   if (f.b) rpr.push('<w:b/>');
   if (f.i) rpr.push('<w:i/>');
   if (f.sup) rpr.push('<w:vertAlign w:val="superscript"/>');
+  if (f.hl) rpr.push('<w:highlight w:val="yellow"/>');
   const r = rpr.length ? `<w:rPr>${rpr.join('')}</w:rPr>` : '';
   return text.split('\n').map((part, i) => (i ? '<w:r><w:br/></w:r>' : '') + (part ? `<w:r>${r}<w:t xml:space="preserve">${xmlEsc(part)}</w:t></w:r>` : '')).join('');
 }
@@ -64,7 +65,7 @@ function bodyToXml(html, numberOf, opts, refRun) {
       if (skipDepth) continue;
       if (!t.text.trim() && !block) continue;
       ensure();
-      block.runs.push(run(t.text, { b: f.b > 0, i: f.i > 0, sup: f.sup > 0 }));
+      block.runs.push(run(t.text, { b: f.b > 0, i: f.i > 0, sup: f.sup > 0, hl: opts.includeEditorial && f.inf > 0 }));
       continue;
     }
     const tag = t.tag;
@@ -85,6 +86,7 @@ function bodyToXml(html, numberOf, opts, refRun) {
       else if (tag === 'br') { ensure(); block.runs.push('<w:r><w:br/></w:r>'); }
       else if (tag === 'em' || tag === 'i') f.i++;
       else if (tag === 'strong' || tag === 'b') f.b++;
+      else if (tag === 'span') { const inf = /class="inf"/.test(t.attrs); stack.push(inf ? 'inf' : 'span'); if (inf) f.inf = (f.inf || 0) + 1; }
       else if (tag === 'sup') {
         const id = /data-note="([^"]+)"/.exec(t.attrs);
         if (id) {
@@ -106,6 +108,7 @@ function bodyToXml(html, numberOf, opts, refRun) {
       }
       if (skipDepth) continue;
       if (tag === 'p' || tag === 'h2' || tag === 'h3' || tag === 'blockquote') flush();
+      else if (tag === 'span') { if (stack.pop() === 'inf') f.inf = Math.max(0, (f.inf || 0) - 1); }
       else if (tag === 'em' || tag === 'i') f.i = Math.max(0, f.i - 1);
       else if (tag === 'strong' || tag === 'b') f.b = Math.max(0, f.b - 1);
       else if (tag === 'sup') {

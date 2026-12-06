@@ -16,6 +16,7 @@
 //  - Dates follow the chosen style: "23 June 1869" (default) or "June 23, 1869".
 
 import { TYPE } from './types.js';
+import { groReference } from './tidy.js';
 
 export const DEFAULT_CITE_SETTINGS = {
   dateStyle: 'dmy',
@@ -247,7 +248,7 @@ export function citeSource(src, kind, locator = '', opts = {}) {
         const self = st && (/\b\d{4}\b/.test(st) || String(f.persons || '').split(/[\s,&]+/).some((w) => w.length > 3 && st.includes(w)));
         return self ? J(rich(st), loc) : J(rich(st || f.recordType), T('persons'), year, loc);
       }
-      return J(T('jurisdiction'), T('recordType'), T('persons'), D('date'), T('district'), T('reference'), loc, T('extra'), online(), accessed());
+      return J(T('jurisdiction'), T('recordType'), T('persons'), D('date'), T('district'), esc(groReference(f)), T('reference'), loc, T('extra'), online(), accessed());
     }
     case 'census': {
       if (short) return f.shortTitle ? J(rich(f.shortTitle), loc) : J(T('jurisdiction'), year, T('reference'), loc);

@@ -1,4 +1,4 @@
-// Scribiq - Stage 2: writing, safety, and sources in Chicago 18th style.
+// Scribiq - Stages 1-3: writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
 
 import { fsx, inApp } from './fsapi.js';
 import { Book } from './book.js';
@@ -12,9 +12,10 @@ import { noteDialog } from './ui/note-dialog.js';
 import { createSourcesView, sourceCheck } from './ui/sources-view.js';
 import { openConvert } from './ui/convert.js';
 import { countStatuses } from './cite/render.js';
+import { checkQuotes, inferences } from './cite/quotes.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -133,6 +134,7 @@ async function renderInspector() {
     <div class="field"><label for="i-status">Status</label>
       <select id="i-status">${['Draft', 'Revised', 'Final'].map((s) => `<option ${ch.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
     <div><p class="cap">Checks</p><div id="i-link"></div><div id="i-issues">${issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>'}</div></div>
+    <div id="i-quotes"></div>
     <div class="field"><label for="i-syn">Synopsis</label><textarea id="i-syn" rows="3" placeholder="A line or two on what this chapter covers">${escapeHtml(ch.synopsis || '')}</textarea></div>
     <div class="field"><label for="i-res">Research notes (private, never exported)</label><textarea id="i-res" rows="5" placeholder="Leads, questions, things to check">${escapeHtml(ch.research || '')}</textarea></div>
     <div>
@@ -146,6 +148,7 @@ async function renderInspector() {
     <div><p class="cap">Versions of this chapter</p><div id="i-vers"><p class="help">Loading…</p></div></div>`;
   const touch = () => { app.book.touch(ch.id); scheduleSave(); };
   drawLinkButton();
+  drawQuoteCheck();
   $('#i-status').addEventListener('change', (e) => { ch.status = e.target.value; touch(); });
   $('#i-syn').addEventListener('input', (e) => { ch.synopsis = e.target.value; touch(); });
   $('#i-res').addEventListener('input', (e) => { ch.research = e.target.value; touch(); });
@@ -206,6 +209,35 @@ async function viewVersion(id, file) {
   toast('Version restored. Your previous text is kept in Versions.');
 }
 
+// Quotations in this chapter, checked against the cited sources' transcriptions.
+function drawQuoteCheck() {
+  const box = $('#i-quotes');
+  const ch = app.book && app.book.chapter(app.currentId);
+  if (!box || !ch) return;
+  const qs = checkQuotes(ch, app.book.lib);
+  const infs = inferences(ch.html);
+  if (!qs.length && !infs.length) { box.innerHTML = ''; return; }
+  const label = { ok: ['ok', 'Matches the transcription'], mismatch: ['red', 'Does not match'], none: ['grey', 'No transcription yet'], nosource: ['grey', 'Note not linked to a source'], nonote: ['grey', 'No note after it'] };
+  box.innerHTML = `${qs.length ? `<p class="cap">Quotations (${qs.length})</p>` + qs.map((q, i) => `<button class="qrow" data-q="${i}"><span class="chip ${label[q.status][0]}">${label[q.status][1]}</span><span class="qtext">“${escapeHtml(q.text.slice(0, 70))}${q.text.length > 70 ? '…' : ''}”</span>${q.status === 'mismatch' ? `<span class="qmiss">Not found: “${escapeHtml(String(q.missing).slice(0, 60))}”</span>` : ''}</button>`).join('') : ''}
+    ${infs.length ? `<p class="cap" style="margin-top:12px">Inferences (${infs.length})</p>` + infs.map((x, i) => `<button class="qrow" data-i="${i}"><span class="chip ${x.hedged ? 'ok' : 'amber'}">${x.hedged ? 'Hedged' : 'No hedging word'}</span><span class="qtext">${escapeHtml(x.text.slice(0, 70))}</span></button>`).join('') : ''}`;
+  const jump = (text) => {
+    const body = $('#body');
+    if (!body) return;
+    const probe = text.slice(0, 30);
+    const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const i = n.nodeValue.indexOf(probe.slice(0, Math.min(probe.length, n.nodeValue.length)));
+      if (n.nodeValue.includes(probe) || (probe.length > 12 && n.nodeValue.includes(probe.slice(0, 12)))) {
+        const el = n.parentElement; el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); return;
+      }
+    }
+  };
+  for (const b of box.querySelectorAll('[data-q]')) b.addEventListener('click', () => jump(qs[+b.dataset.q].text));
+  for (const b of box.querySelectorAll('[data-i]')) b.addEventListener('click', () => jump(infs[+b.dataset.i].text));
+}
+
 function drawLinkButton() {
   const box = $('#i-link');
   const ch = app.book && app.book.chapter(app.currentId);
@@ -229,12 +261,13 @@ const viewCtx = {
   openConvert: (chId) => openConvert(viewCtx, chId || app.currentId),
   showSource: (id) => { showView('sources'); sourcesView.select(id); },
   refresh: () => refreshAll(),
+  refreshQuiet: () => { renderBinder(); },
 };
 
 function showView(v) {
   const src = v === 'sources';
   $('#sources-view').classList.toggle('hidden', !src);
-  for (const id of ['#binder', '#centre', '#inspector']) $(id).classList.toggle('hidden', src);
+  for (const id of ['#binder', '#centre', '#inspector', '#split-left', '#split-right']) $(id).classList.toggle('hidden', src);
   $('#btn-sources').textContent = src ? 'Back to writing' : 'Sources';
   $('#btn-simple').classList.toggle('hidden', src);
   if (src) { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
@@ -250,6 +283,7 @@ function refreshAll() {
     const issues = chapterIssues(ch, app.book.lib);
     $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
     drawLinkButton();
+    drawQuoteCheck();
     renderVersions();
   }
   renderWordbar();
@@ -285,6 +319,7 @@ const refreshSide = debounce(() => {
     const issues = chapterIssues(ch, app.book.lib);
     $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
     drawLinkButton();
+    drawQuoteCheck();
   }
   renderWordbar();
 }, 700);
@@ -478,6 +513,10 @@ async function openSettings() {
     <label class="opt"><input type="checkbox" id="c-place" ${s.cite.includePlace ? 'checked' : ''}> Include place of publication, e.g. (Tiverton: Devon Books, 1993). Optional in the 18th edition.</label>
     <label class="opt"><input type="checkbox" id="c-news" ${s.cite.bibNewspapers ? 'checked' : ''}> List newspaper articles in the bibliography (Chicago usually leaves them out)</label>
     <label class="opt"><input type="checkbox" id="c-groups" ${s.cite.bibGroups ? 'checked' : ''}> Split the bibliography into archival and published sources</label>
+    <p class="cap" style="margin-top:18px">House style for sources</p>
+    <div class="field"><label for="h-rules">Always write these names the same way. One per line: <i>as written</i> =&gt; <i>use instead</i></label>
+      <textarea id="h-rules" rows="3" placeholder="General Register Office (GRO) => General Register Office (England and Wales)">${escapeHtml((s.house && s.house.replacements || []).map((r) => `${r.find} => ${r.replace}`).join('\n'))}</textarea></div>
+    <p class="help">Applied whenever a source is saved or imported. Scribiq also writes "vol.", "p.", "pp.", "fol." and "no." the same way everywhere, and splits GRO index references into quarter, year, volume and page. Use <b>Source check › Tidy all</b> to apply this to sources already in the library.</p>
     <p class="cap" style="margin-top:18px">Restore from a backup</p>
     <div id="s-list"><p class="help">Loading…</p></div>
     <p class="help" style="margin-top:14px">Scribiq ${VERSION}</p>`;
@@ -502,6 +541,7 @@ async function openSettings() {
     app.book.meta.author = $('#s-author', bd).value.trim();
     pending.backupEveryMins = +$('#s-every', bd).value;
     pending.keepDays = +$('#s-keep', bd).value;
+    pending.house = { replacements: $('#h-rules', bd).value.split('\n').map((l) => l.split('=>')).filter((p) => p.length === 2 && p[0].trim() && p[1].trim()).map((p) => ({ find: p[0].trim(), replace: p[1].trim() })) };
     pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNewspapers: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked };
     app.book.meta.settings = pending;
     await app.book.saveMeta();
@@ -552,6 +592,8 @@ function openHelp() {
     <p><b>Notes.</b> Put the cursor where a note belongs and press <b>Add note</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>). Numbers follow reading order automatically. Click a number to jump between text and note.</p>
     <p><b>Sources.</b> Every note can point to sources in your library (<b>Sources</b> at the top). Scribiq writes the note in Chicago 18th style: a full note the first time a source is cited in a chapter, a shortened note after that. Correct a source once and every note using it updates.</p>
     <p><b>Linking your draft's notes.</b> Press <b>Link notes to sources</b> (right-hand panel, or on the Sources screen). Choose <b>Ask Claude</b> to have Claude read a chapter's notes (copy, paste into your Claude project, paste the reply back), or the offline suggestions. Every note is shown beside your draft before you confirm it.</p>
+    <p><b>Inference.</b> Select words that are your interpretation and press <b>Inference</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>). Nothing changes in print; Scribiq checks the sentence carries a word like <i>probably</i>, <i>perhaps</i> or <i>it seems</i>, so the reader can tell.</p>
+    <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Quotations</b> on the right.</p>
     <p><b>Editorial notes.</b> Amber boxes are your notes to yourself. They are never printed unless you export a draft copy.</p>
     <p><b>Focus mode</b> (<kbd>Ctrl</kbd>+<kbd>.</kbd>) hides the side panels.</p>
     <p><b>Chapters.</b> Drag chapters in the left panel to reorder. Numbers update by themselves. Deleted chapters go to the Trash.</p>`,
@@ -662,8 +704,50 @@ function showSetup() {
   $('#f-title').focus();
 }
 
+// ---------------------------------------------------------------- panel widths
+// Drag the handles either side of the text to resize the chapter list and the details panel.
+const PANELS = {
+  left: { el: '#binder', key: 'scribiq.w.left', def: 260, min: 180, max: 520 },
+  right: { el: '#inspector', key: 'scribiq.w.right', def: 310, min: 240, max: 560 },
+};
+function setWidth(side, w) {
+  const p = PANELS[side];
+  const v = Math.round(Math.max(p.min, Math.min(p.max, w)));
+  $(p.el).style.width = `${v}px`;
+  localStorage.setItem(p.key, String(v));
+}
+function wireSplitters() {
+  for (const side of ['left', 'right']) {
+    const p = PANELS[side];
+    const saved = +localStorage.getItem(p.key);
+    $(p.el).style.width = `${saved || p.def}px`;
+    const handle = $(`#split-${side}`);
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing');
+      const move = (ev) => {
+        const w = side === 'left' ? ev.clientX - $(p.el).getBoundingClientRect().left : $(p.el).getBoundingClientRect().right - ev.clientX;
+        setWidth(side, w);
+      };
+      const up = () => { handle.classList.remove('dragging'); document.body.classList.remove('resizing'); handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+    });
+    handle.addEventListener('dblclick', () => setWidth(side, p.def));
+    handle.addEventListener('keydown', (e) => {
+      const cur = $(p.el).getBoundingClientRect().width;
+      const step = e.shiftKey ? 48 : 16;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setWidth(side, side === 'left' ? cur - step : cur + step); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); setWidth(side, side === 'left' ? cur + step : cur - step); }
+    });
+  }
+}
+
 // ---------------------------------------------------------------- wiring
 function wire() {
+  wireSplitters();
   $('#btn-add').innerHTML = ICONS.plus;
   $('#btn-settings').innerHTML = ICONS.gear;
   $('#btn-help').innerHTML = ICONS.help;

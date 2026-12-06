@@ -18,6 +18,7 @@ export function sourceKey(type, f) {
 
 export class SourceLibrary {
   constructor() {
+    this.tidy = null; // set by the book: (type, fields) => fields in house style
     this.items = new Map();
     this.dirty = false;
     this.settings = {};
@@ -40,7 +41,8 @@ export class SourceLibrary {
     const now = new Date().toISOString();
     const clean = {};
     for (const [k, v] of Object.entries(fields || {})) if (v != null && String(v).trim() !== '') clean[k] = String(v).trim();
-    const src = { id: newId('src'), type: TYPE[type] ? type : 'other', fields: clean, origin, createdAt: now, updatedAt: now };
+    const t = TYPE[type] ? type : 'other';
+    const src = { id: newId('src'), type: t, fields: this.tidy ? this.tidy(t, clean) : clean, origin, createdAt: now, updatedAt: now };
     this.items.set(src.id, src);
     this.dirty = true;
     return src;
@@ -48,7 +50,7 @@ export class SourceLibrary {
 
   // Reuse an identical source instead of creating a duplicate.
   addOrReuse(type, fields, origin) {
-    const dupe = this.findDuplicate(type, fields);
+    const dupe = this.findDuplicate(type, fields) || (this.tidy ? this.findDuplicate(type, this.tidy(type, fields)) : null);
     if (dupe) return { src: dupe, reused: true };
     return { src: this.add(type, fields, origin), reused: false };
   }
@@ -64,7 +66,7 @@ export class SourceLibrary {
     if (!s) return null;
     const clean = {};
     for (const [k, v] of Object.entries(fields || {})) if (v != null && String(v).trim() !== '') clean[k] = String(v).trim();
-    s.type = type; s.fields = clean; s.updatedAt = new Date().toISOString();
+    s.type = type; s.fields = this.tidy ? this.tidy(type, clean) : clean; s.updatedAt = new Date().toISOString();
     this.dirty = true;
     return s;
   }
@@ -84,6 +86,12 @@ export class SourceLibrary {
   // Point every citation of `fromId` at `intoId`, then remove `fromId`. Returns chapters changed.
   merge(fromId, intoId, chapters) {
     const changed = [];
+    const from = this.get(fromId);
+    const into = this.get(intoId);
+    if (from && into) { // keep transcriptions and evidence from the record being merged away
+      if ((from.transcriptions || []).length) into.transcriptions = [...(into.transcriptions || []), ...from.transcriptions];
+      if (from.evidence) into.evidence = { ...from.evidence, ...(into.evidence || {}) };
+    }
     for (const ch of chapters) {
       let hit = false;
       for (const n of ch.notes || []) for (const c of n.cites || []) if (c.sourceId === fromId) { c.sourceId = intoId; hit = true; }

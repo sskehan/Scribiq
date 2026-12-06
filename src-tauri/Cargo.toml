@@ -1,6 +1,6 @@
 [package]
 name = "scribiq"
-version = "0.2.1"
+version = "0.3.0"
 description = "Scribiq - a writing app for a family history book"
 authors = ["Shaun"]
 edition = "2021"

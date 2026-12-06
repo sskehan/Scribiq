@@ -1,3 +1,5 @@
+import { inferences, checkQuotes } from './cite/quotes.js';
+
 // Note numbering: numbers come from the order references first appear in the text,
 // so they always run 1, 2, 3… in reading order, whatever happens during editing.
 
@@ -29,6 +31,12 @@ export function chapterIssues(ch, lib = null) {
   if (lib) {
     const gone = (ch.notes || []).filter((n) => (n.cites || []).some((c) => !lib.get(c.sourceId))).length;
     if (gone) issues.push({ level: 'red', text: `${gone} note${gone > 1 ? 's cite' : ' cites'} a deleted source` });
+  }
+  const inf = inferences(ch.html).filter((x) => !x.hedged).length;
+  if (inf) issues.push({ level: 'amber', text: `${inf} inference${inf > 1 ? 's' : ''} without a hedging word (e.g. probably, perhaps, it seems)`, kind: 'inference' });
+  if (lib) {
+    const bad = checkQuotes(ch, lib).filter((q) => q.status === 'mismatch').length;
+    if (bad) issues.push({ level: 'red', text: `${bad} quotation${bad > 1 ? 's do' : ' does'} not match the source's transcription`, kind: 'quote' });
   }
   const ed = (String(ch.html || '').match(/class="ednote"/g) || []).length + (ch.notesEditorial || []).length;
   if (ed) issues.push({ level: 'blue', text: `${ed} editorial note${ed > 1 ? 's' : ''} to resolve` });

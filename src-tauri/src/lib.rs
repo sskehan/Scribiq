@@ -221,6 +221,45 @@ fn move_file(src: String, dst: String) -> Result<(), String> {
     fs::rename(&src, &d).map_err(|e| err("Could not move file", e))
 }
 
+/// Copies a file (e.g. a scan) into a folder of the book, never overwriting:
+/// "scan.jpg" becomes "scan (2).jpg" if needed. Returns the file name used.
+#[tauri::command]
+fn copy_into(src: String, dir: String) -> Result<String, String> {
+    let from = PathBuf::from(&src);
+    if !from.is_file() {
+        return Err("That file could not be found".into());
+    }
+    let folder = PathBuf::from(&dir);
+    fs::create_dir_all(&folder).map_err(|e| err("Could not create folder", e))?;
+    let name = from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (name[..i].to_string(), name[i..].to_string()),
+        _ => (name.clone(), String::new()),
+    };
+    let mut target = folder.join(&name);
+    let mut n = 2;
+    while target.exists() {
+        target = folder.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    fs::copy(&from, &target).map_err(|e| err("Could not copy the file", e))?;
+    Ok(target.file_name().unwrap().to_string_lossy().to_string())
+}
+
+/// Opens a file with its usual program (e.g. a PDF in the PDF reader).
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer").arg(&path).spawn().map_err(|e| err("Could not open the file", e))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path;
+    }
+    Ok(())
+}
+
 /// Opens a folder in File Explorer, or selects a file in it.
 #[tauri::command]
 fn reveal(path: String) -> Result<(), String> {
@@ -259,7 +298,9 @@ pub fn run() {
             remove_backup,
             remove_snapshot,
             move_file,
-            reveal
+            reveal,
+            copy_into,
+            open_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running Scribiq");
@@ -320,6 +361,16 @@ mod tests {
         write_text(s.to_string_lossy().into(), "old".into()).unwrap();
         remove_snapshot(s.to_string_lossy().into()).unwrap();
         assert!(!s.exists());
+    }
+
+    #[test]
+    fn copy_into_never_overwrites() {
+        let d = tmp("copyinto");
+        let f = d.join("scan.jpg");
+        fs::write(&f, "x").unwrap();
+        let dest = d.join("attachments").join("src1");
+        assert_eq!(copy_into(f.to_string_lossy().into(), dest.to_string_lossy().into()).unwrap(), "scan.jpg");
+        assert_eq!(copy_into(f.to_string_lossy().into(), dest.to_string_lossy().into()).unwrap(), "scan (2).jpg");
     }
 
     #[test]

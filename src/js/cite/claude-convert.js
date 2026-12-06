@@ -9,6 +9,14 @@ import { chapterHeading } from '../exporter.js';
 export function buildClaudePrompt(chapters, lib) {
   const typeLines = TYPES.map((t) => `${t.id} (${t.label}): ${t.fields.join(', ')}`).join('\n');
   const existing = lib.all().map((s) => `${s.id} | ${sourceLabel(s).type} | ${sourceLabel(s).text}`).join('\n') || '(none yet)';
+  // up to two finished records of each type, so Claude follows the author's own style
+  const byType = new Map();
+  for (const s of lib.all()) {
+    if (s.type === 'other') continue;
+    if (!byType.has(s.type)) byType.set(s.type, []);
+    if (byType.get(s.type).length < 2) byType.get(s.type).push(s);
+  }
+  const examples = [...byType.values()].flat().map((s) => JSON.stringify({ type: s.type, fields: s.fields })).join('\n');
   const noteBlocks = chapters.map((ch) => {
     const lines = (ch.notes || [])
       .filter((n) => !(n.cites && n.cites.length) && !n.commentOnly && (n.html || '').trim())
@@ -39,8 +47,12 @@ FIELD FORMATS
 - edRole: "ed", "comp" or "trans".
 - shortTitle: only if the notes use a particular short form (e.g. "Trial of Arthur Hodge").
 - dates: as written in the note.
+- General Register Office certificates: put the index quarter, year, volume and page in groQuarter (March, June, September or December), groYear, groVol and groPage; other numbers in reference.
 
-EXISTING SOURCES
+${examples ? `EXAMPLES OF MY FINISHED RECORDS (copy their style: wording of authorities, record types, how references are written)
+${examples}
+
+` : ''}EXISTING SOURCES
 ${existing}
 
 REPLY FORMAT

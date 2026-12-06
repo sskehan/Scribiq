@@ -17,52 +17,88 @@ import { escapeHtml } from '../util.js';
 
 const draftCount = (ch) => (ch.notes || []).filter((n) => !(n.cites && n.cites.length) && !n.commentOnly && (n.html || '').trim()).length;
 
+// Merge per-chapter offline suggestions, keeping temp ids unique.
+function combine(proposals) {
+  const out = { sources: {}, notes: [] };
+  proposals.forEach((p, i) => {
+    const ren = {};
+    for (const [k, v] of Object.entries(p.sources)) { const nk = `C${i + 1}${k}`; ren[k] = nk; out.sources[nk] = v; }
+    for (const n of p.notes) out.notes.push({ ...n, cites: n.cites.map((c) => ({ ...c, source: ren[c.source] || c.source })) });
+  });
+  return out;
+}
+
 export async function openConvert(ctx, chapterId) {
   const book = ctx.book();
   const chapters = book.order.map((id) => book.chapter(id)).filter((c) => (c.notes || []).length);
-  const start = chapterId && book.chapter(chapterId) ? chapterId : (chapters.find((c) => draftCount(c)) || chapters[0] || {}).id;
-  if (!start) { toast('There are no notes in the book yet.'); return; }
-  const total = chapters.reduce((a, c) => a + draftCount(c), 0);
+  const withDrafts = chapters.filter((c) => draftCount(c));
+  const start = chapterId && book.chapter(chapterId) && draftCount(book.chapter(chapterId)) ? chapterId : (withDrafts[0] || {}).id;
+  const total = chapters.reduce((a, c) => a + (c.notes || []).length, 0);
+  const left = chapters.reduce((a, c) => a + draftCount(c), 0);
+  const pending = await book.loadPending();
+  const pendingLeft = pending && pending.proposal ? pending.proposal.notes.filter((pn) => pending.state[pn.noteId] === 'todo' && isDraft(book, pn.noteId)).length : 0;
+  if (!left && !pendingLeft) { toast('Every note in the book is linked.'); return; }
 
   await modal({
     title: 'Link notes to sources', wide: true,
     body: `
-      <p>${total} note${total === 1 ? '' : 's'} in the book are still draft text. Choose how to get suggestions; you then check every note before it changes.</p>
-      <div class="cv-pick">
-        <div class="field"><label for="cv-ch">Chapter</label>
-          <select id="cv-ch">${chapters.map((c) => `<option value="${c.id}" ${c.id === start ? 'selected' : ''}>${escapeHtml(chapterHeading(c))} (${draftCount(c)} to link)</option>`).join('')}</select></div>
-      </div>
+      <p><b>${total - left} of ${total}</b> notes linked. ${left} still draft text.</p>
+      ${pendingLeft ? `<div class="hint"><span>You have <b>${pendingLeft}</b> unfinished suggestion${pendingLeft > 1 ? 's' : ''} from ${escapeHtml(pending.via || 'earlier')}.</span><button class="btn small primary" id="cv-cont">Continue checking</button><button class="btn small" id="cv-drop">Discard</button></div>` : ''}
+      <p class="cap">Chapters</p>
+      <div class="cv-list">${withDrafts.map((c) => `<label class="opt"><input type="checkbox" value="${c.id}" ${c.id === start ? 'checked' : ''}> ${escapeHtml(chapterHeading(c))} <span class="help">(${draftCount(c)} to link)</span></label>`).join('')}</div>
+      <p class="help">For Ask Claude, one to three chapters at a time keeps the reply complete.</p>
       <div class="choices" style="margin-top:12px">
         <button class="choice" id="cv-claude"><b>Ask Claude to read the notes</b><span>Best for varied notes. Copy a prompt into your Claude project, paste the reply back. Uses your Pro plan.</span></button>
         <button class="choice" id="cv-offline"><b>Suggest from the notes (offline)</b><span>Quick. Reads standard book, newspaper and record citations; anything unclear is marked “typed by hand”.</span></button>
       </div>`,
     buttons: [{ label: 'Close', value: null }],
     onMount: (bd, close) => {
+      const picked = () => [...bd.querySelectorAll('.cv-list input:checked')].map((i) => book.chapter(i.value)).filter(Boolean);
+      const need = () => { const p = picked(); if (!p.length) toast('Tick at least one chapter.'); return p; };
       $('#cv-offline', bd).addEventListener('click', async () => {
-        const ch = book.chapter($('#cv-ch', bd).value);
-        const proposal = suggestForChapter(ch, book.lib);
+        const chs = need(); if (!chs.length) return;
+        const proposal = combine(chs.map((ch) => suggestForChapter(ch, book.lib)));
         close(null);
-        await review(ctx, [ch], proposal, [], 'offline');
+        await review(ctx, chs, proposal, [], 'offline suggestions');
       });
       $('#cv-claude', bd).addEventListener('click', async () => {
-        const ch = book.chapter($('#cv-ch', bd).value);
+        const chs = need(); if (!chs.length) return;
         close(null);
-        await askClaude(ctx, ch);
+        await askClaude(ctx, chs);
+      });
+      const cont = $('#cv-cont', bd);
+      if (cont) cont.addEventListener('click', async () => {
+        close(null);
+        const chs = pending.chapterIds.map((id) => book.chapter(id)).filter(Boolean);
+        await review(ctx, chs, pending.proposal, [], pending.via, pending);
+      });
+      const drop = $('#cv-drop', bd);
+      if (drop) drop.addEventListener('click', async () => {
+        if (!(await confirmBox('Discard the unfinished suggestions?', 'Notes you already confirmed stay linked. The rest stay as draft text.', 'Discard', 'danger'))) return;
+        await book.savePending(null); close(null); openConvert(ctx, chapterId);
       });
     },
   });
 }
 
-async function askClaude(ctx, ch) {
+function isDraft(book, noteId) {
+  for (const id of book.order) {
+    const n = (book.chapter(id).notes || []).find((x) => x.id === noteId);
+    if (n) return !(n.cites && n.cites.length) && !n.commentOnly;
+  }
+  return false;
+}
+
+async function askClaude(ctx, chs) {
   const book = ctx.book();
-  const prompt = buildClaudePrompt([ch], book.lib);
-  const noteIds = new Set((ch.notes || []).filter((n) => !(n.cites && n.cites.length) && !n.commentOnly && (n.html || '').trim()).map((n) => n.id));
+  const prompt = buildClaudePrompt(chs, book.lib);
+  const noteIds = new Set(chs.flatMap((ch) => (ch.notes || []).filter((n) => !(n.cites && n.cites.length) && !n.commentOnly && (n.html || '').trim()).map((n) => n.id)));
   let result = null;
   await modal({
-    title: `Ask Claude · ${chapterHeading(ch)}`, wide: true,
+    title: `Ask Claude · ${chs.length === 1 ? chapterHeading(chs[0]) : `${chs.length} chapters`}`, wide: true,
     body: `
       <ol class="steps">
-        <li><button class="btn primary" id="ac-copy">Copy for Claude</button> <span class="help">${noteIds.size} notes, about ${Math.round(prompt.length / 1000)}k characters</span></li>
+        <li><button class="btn primary" id="ac-copy">Copy for Claude</button> <span class="help">${noteIds.size} notes, about ${Math.round(prompt.length / 1000)}k characters</span>${noteIds.size > 70 ? ' <span class="chip amber">That’s a lot for one reply; if Claude stops part-way, do fewer chapters.</span>' : ''}</li>
         <li>In Claude, open your book's project, start a <b>new chat</b>, paste and send.</li>
         <li>When Claude replies, use its copy button, then paste the whole reply here:</li>
       </ol>
@@ -86,14 +122,15 @@ async function askClaude(ctx, ch) {
       });
     },
   });
-  if (result) await review(ctx, [ch], result.proposal, [...result.problems, ...result.warnings], 'Claude');
+  if (result) await review(ctx, chs, result.proposal, [...result.problems, ...result.warnings], 'Claude');
 }
 
 // ---------------------------------------------------------------- review
-async function review(ctx, chs, proposal, messages, via) {
+async function review(ctx, chs, proposal, messages, via, saved = null) {
   const book = ctx.book();
   const lib = book.lib;
-  const state = new Map(proposal.notes.map((pn) => [pn.noteId, 'todo'])); // todo | done | skipped
+  const state = new Map(proposal.notes.map((pn) => [pn.noteId, saved && saved.state[pn.noteId] ? saved.state[pn.noteId] : 'todo'])); // todo | done | skipped
+  for (const pn of proposal.notes) if (state.get(pn.noteId) === 'todo' && !isDraft(book, pn.noteId)) state.set(pn.noteId, 'done'); // linked meanwhile
   const chOf = new Map();
   for (const ch of chs) for (const n of ch.notes) chOf.set(n.id, ch);
   let snapped = false;
@@ -171,9 +208,9 @@ async function review(ctx, chs, proposal, messages, via) {
           <label>Editorial (never printed) <input class="ed" value="${escapeHtml(pn.editorial || '')}"></label>
         </div>
         <div class="rv-actions"><button class="btn" data-skip>Skip</button><button class="btn primary" data-ok>Confirm</button></div>`;
-      for (const inp of card.querySelectorAll('.loc')) inp.addEventListener('change', () => { pn.cites[+inp.dataset.i].locator = inp.value; draw(bd); });
-      card.querySelector('.cm').addEventListener('change', (e) => { pn.comment = e.target.value; draw(bd); });
-      card.querySelector('.ed').addEventListener('change', (e) => { pn.editorial = e.target.value; draw(bd); });
+      for (const inp of card.querySelectorAll('.loc')) inp.addEventListener('change', () => { pn.cites[+inp.dataset.i].locator = inp.value; persist(); draw(bd); });
+      card.querySelector('.cm').addEventListener('change', (e) => { pn.comment = e.target.value; persist(); draw(bd); });
+      card.querySelector('.ed').addEventListener('change', (e) => { pn.editorial = e.target.value; persist(); draw(bd); });
       for (const b of card.querySelectorAll('[data-edit]')) b.addEventListener('click', async () => {
         const ref = b.dataset.edit;
         let form;
@@ -185,18 +222,23 @@ async function review(ctx, chs, proposal, messages, via) {
         if (ok) {
           const v = form.value();
           proposal.sources[ref] = { ...v, confidence: 'good' };
+          persist();
           const real = resolver.mapped(ref);
           if (real) { lib.update(real, v.type, v.fields); await book.saveDirty(); ctx.refresh(); }
           draw(bd);
         }
       });
-      card.querySelector('[data-skip]').addEventListener('click', () => { state.set(pn.noteId, 'skipped'); draw(bd); });
+      card.querySelector('[data-skip]').addEventListener('click', () => { state.set(pn.noteId, 'skipped'); persist(); draw(bd); });
       card.querySelector('[data-ok]').addEventListener('click', async () => { await confirmNotes([pn]); draw(bd); });
       list.appendChild(card);
     }
   };
 
-  const resolver = materialise(proposal, lib, via === 'Claude' ? 'claude' : 'draft');
+  const resolver = materialise(proposal, lib, via === 'Claude' ? 'claude' : 'draft', saved ? saved.mapped || {} : {});
+  const persist = async () => {
+    const todo = [...state.values()].filter((v) => v === 'todo').length;
+    await book.savePending(todo ? { via, savedAt: new Date().toISOString(), chapterIds: chs.map((c) => c.id), proposal, state: Object.fromEntries(state), mapped: resolver.map() } : null).catch(() => {});
+  };
   async function confirmNotes(pns) {
     if (!snapped) {
       snapped = true;
@@ -208,6 +250,7 @@ async function review(ctx, chs, proposal, messages, via) {
       if (applyNote(ch, pn, resolver)) { state.set(pn.noteId, 'done'); book.touch(ch.id); }
     }
     await book.saveDirty();
+    await persist();
     ctx.refresh();
   }
 
@@ -215,11 +258,26 @@ async function review(ctx, chs, proposal, messages, via) {
     title: `Check the suggestions (${via})`, wide: true,
     body: `
       ${messages.length ? `<div class="issue amber">${messages.map(escapeHtml).join('<br>')}</div>` : ''}
-      <div class="rv-bar"><span id="rv-count"></span><span class="grow"></span><button class="btn" id="rv-all">Confirm all marked “Looks complete”</button></div>
+      <div class="rv-bar"><span id="rv-count"></span><span class="grow"></span><button class="btn" id="rv-rep">Confirm repeat citations</button><button class="btn" id="rv-all">Confirm all marked “Looks complete”</button></div>
       <div id="rv-list"></div>`,
     buttons: [{ label: 'Done', kind: 'primary', value: null }],
     onMount: (bd, close) => {
       closeFn = close;
+      persist();
+      $('#rv-rep', bd).addEventListener('click', async () => {
+        // notes that only cite sources already in the library (e.g. "Gill, Plymouth, 145") and lose no words
+        const rendered = renderAll();
+        const rep = proposal.notes.filter((pn) => {
+          if (state.get(pn.noteId) !== 'todo' || !pn.cites.length) return false;
+          if (!pn.cites.every((c) => lib.get(c.source) || resolver.mapped(c.source))) return false;
+          const a = analyse(pn, rendered);
+          return !a.reallyLost.length && !a.handTyped;
+        });
+        if (!rep.length) { toast('No repeat citations to confirm yet. Confirm a source’s first (full) note, then try again.'); return; }
+        await confirmNotes(rep);
+        draw(bd);
+        toast(`${rep.length} repeat citation${rep.length === 1 ? '' : 's'} confirmed.`);
+      });
       $('#rv-all', bd).addEventListener('click', async () => {
         const rendered = renderAll();
         const ok = proposal.notes.filter((pn) => state.get(pn.noteId) === 'todo' && !analyse(pn, rendered).warn);
@@ -231,4 +289,6 @@ async function review(ctx, chs, proposal, messages, via) {
       draw(bd);
     },
   });
+  const leftNow = [...state.values()].filter((v) => v === 'todo').length;
+  if (leftNow) toast(`${leftNow} suggestion${leftNow === 1 ? '' : 's'} saved for later. Use Link notes to sources › Continue checking.`, false, 6000);
 }

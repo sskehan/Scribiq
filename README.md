@@ -1,7 +1,17 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.2.1: Stage 1 (writing and safety) + Stage 2 (sources in Chicago 18th style).**
+**Version 0.3.0: Stage 1 (writing and safety), Stage 2 (sources in Chicago 18th style), Stage 3 (evidence).**
+
+### New in 0.3.0
+- **New look:** navy and stone colours, the chapter on a white page, and drag handles to resize the chapter list and the details panel (double-click a handle to reset).
+- **House style for sources:** "vol.", "p.", "pp.", "fol.", "no." always written the same way; GRO index references kept as quarter, year, volume and page; your own "always write it this way" rules (Settings). **Source check › Tidy all** applies them to existing sources.
+- **New source like this:** copies a record's pattern for the next certificate or register entry.
+- **Quicker linking:** several chapters per Claude request; Claude is shown your finished records as examples of your style; **Confirm repeat citations**; unfinished suggestions are saved (**Continue checking**); "Notes linked: X of Y".
+- **Inference marking** (Ctrl+Alt+I): never printed; Scribiq checks the sentence carries a word such as *probably*, *perhaps* or *it seems*.
+- **Transcriptions and scans** on each source, kept in the book folder (and so in every backup).
+- **Quotation check:** every quotation is checked letter for letter against the transcription of the source cited for it.
+- **Evidence notes** on each source: original or copy, firsthand or secondhand, how far you trust it, where and when you viewed it.
 
 ### Writing and safety (Stage 1)
 - Chapters in a binder you can drag to reorder; numbers update by themselves
@@ -32,7 +42,7 @@ Your book is **not** stored in this repository. It lives in the folder you choos
 ### 1. Put the code on GitHub
 1. On GitHub, click **New repository**. Name it `scribiq`. Private is fine. Don't add a README. Click **Create repository**.
 2. On the new page, click **uploading an existing file**.
-3. Unzip `Scribiq-v0.2.1.zip` on your PC and open the `scribiq` folder inside it.
+3. Unzip `Scribiq-v0.3.0.zip` on your PC and open the `scribiq` folder inside it.
 4. Select **everything** in that folder (Ctrl+A), including the `.github` folder, and drag it onto the GitHub page.
 5. Wait until every file is listed, then click **Commit changes**.
 
@@ -74,6 +84,8 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 | `scribiq-book.json` | Title, chapter order, settings |
 | `chapters` | One file per chapter (text and notes) |
 | `sources.json` | The source library |
+| `attachments` | Scans and photos attached to sources |
+| `pending-links.json` | Unfinished “link notes” suggestions |
 | `snapshots` | Earlier versions of each chapter, and of the library (`_sources`) |
 | `trash` | Deleted chapters (restorable) |
 | `exports` | Word files you've exported |
@@ -81,7 +93,6 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 Backups are ordinary folders named `Scribiq backup <date> <title>` in your backup folder. The newest 5 are always kept.
 
 ## Coming next
-- **Stage 3:** inference marking, exact transcriptions with quote checking, evidence notes on sources
 - **Stage 4:** voice guide, Copy for Claude passes (Flow, Human, AI check), review screen for Claude's rewrites
 - **Stage 5:** voice meter, whole-book audit, finished export
 - **Stage 6:** people, places and timeline from your GEDCOM

@@ -31,6 +31,7 @@
         <button class="btn small" id="btn-trash">Trash</button>
       </div>
     </nav>
+    <div class="splitter" id="split-left" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drag to resize the chapter list" title="Drag to resize (double-click to reset)"></div>
 
     <main id="centre">
       <div id="toolbar">
@@ -43,6 +44,7 @@
         <button class="btn small" data-cmd="scene" title="Scene break">Scene break</button>
         <span class="sep"></span>
         <button class="btn small accent" data-cmd="note" title="Add a note at the cursor (Ctrl+Alt+N)">Add note</button>
+        <button class="btn small tb-inf" data-cmd="inference" title="Mark the selected words as your inference (Ctrl+Alt+I). Not printed; Scribiq checks the sentence has a word like probably or perhaps.">Inference</button>
         <button class="btn small tb-ed" data-cmd="ednote" title="Mark this paragraph as an editorial note (not printed)">Editorial note</button>
         <span class="grow"></span>
         <button class="btn small" id="btn-snapshot" title="Save a named version of this chapter">Save version</button>
@@ -53,6 +55,7 @@
       <div id="wordbar"></div>
     </main>
 
+    <div class="splitter" id="split-right" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drag to resize the details panel" title="Drag to resize (double-click to reset)"></div>
     <aside id="inspector" aria-label="Chapter details"></aside>
     <section id="sources-view" class="hidden" aria-label="Sources"></section>
   </div>

@@ -7,6 +7,9 @@ import { newSourceDialog } from './note-dialog.js';
 import { sourceLabel, citeSource, end } from '../cite/chicago.js';
 import { TYPES, TYPE, FIELDS, missingFields } from '../cite/types.js';
 import { parseZoteroExport } from '../cite/zotero.js';
+import { wouldTidy } from '../cite/tidy.js';
+import { evidencePanel, transcriptionsPanel } from './evidence.js';
+import { countStatuses } from '../cite/render.js';
 import { chapterIssues } from '../notes.js';
 import { chapterHeading } from '../exporter.js';
 import { renderChapterNotes } from '../cite/render.js';
@@ -29,6 +32,7 @@ export function createSourcesView(ctx) {
     root.innerHTML = `
       <div class="sv-head">
         <h1>Sources <span class="chip grey">${lib.size}</span></h1>
+        <span class="help" id="sv-progress"></span>
         <span class="grow"></span>
         <button class="btn" id="sv-convert">Link notes to sources</button>
         <button class="btn" id="sv-check">Source check</button>
@@ -47,6 +51,10 @@ export function createSourcesView(ctx) {
         </div>
         <div class="sv-detail" id="sv-detail"></div>
       </div>`;
+    {
+      const tot = book.order.map((id) => countStatuses(book.chapter(id))).reduce((a, c) => ({ l: a.l + c.linked + c.comment, t: a.t + c.linked + c.comment + c.draft }), { l: 0, t: 0 });
+      $('#sv-progress', root).textContent = tot.t ? `Notes linked: ${tot.l} of ${tot.t}` : '';
+    }
     $('#sv-new', root).addEventListener('click', async () => { const id = await newSourceDialog(book); if (id) { await book.saveSources(); selected = id; render(); } });
     $('#sv-convert', root).addEventListener('click', () => ctx.openConvert(null));
     $('#sv-check', root).addEventListener('click', () => sourceCheck(ctx));
@@ -83,12 +91,17 @@ export function createSourcesView(ctx) {
         <div class="sv-form"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
           <button class="btn primary" id="sd-save">Save changes</button>
+          <button class="btn" id="sd-like">New source like this</button>
           <button class="btn" id="sd-merge">Merge into another source…</button>
           <button class="btn danger" id="sd-del">Delete</button>
         </div>
-        <p class="cap">Cited in</p>
+        <div id="sd-ev" class="sd-box"></div>
+        <div id="sd-tr" class="sd-box"></div>
+        <p class="cap" style="margin-top:18px">Cited in</p>
         <div id="sd-cited">${cites.length ? '' : '<p class="help">Not cited anywhere yet.</p>'}</div>`;
       form = sourceForm($('.sv-form', box), src, { lib, citeOpts: book.citeOpts });
+      evidencePanel($('#sd-ev', box), src, book, () => ctx.refresh && ctx.refreshQuiet && ctx.refreshQuiet());
+      transcriptionsPanel($('#sd-tr', box), src, book, () => ctx.refreshQuiet && ctx.refreshQuiet());
       const cbox = $('#sd-cited', box);
       const byCh = new Map();
       for (const u of cites) { if (!byCh.has(u.chapterId)) byCh.set(u.chapterId, []); byCh.get(u.chapterId).push(u.noteId); }
@@ -121,6 +134,13 @@ export function createSourcesView(ctx) {
         await book.saveDirty();
         toast(cites.length ? `Saved. ${cites.length} note${cites.length > 1 ? 's' : ''} updated.` : 'Saved.');
         ctx.refresh(); render();
+      });
+      $('#sd-like', box).addEventListener('click', async () => {
+        // keep the pattern (type, authority, archive, record type…), clear what belongs to this one record
+        const keep = { ...src.fields };
+        for (const k of ['persons', 'date', 'reference', 'groYear', 'groVol', 'groPage', 'groQuarter', 'title', 'shortTitle', 'description', 'url', 'accessed', 'modified', 'pages', 'fullNote', 'shortNote', 'bibliography', 'recipient']) delete keep[k];
+        const id = await newSourceDialog(book, { type: src.type, fields: keep }, 'New source like this');
+        if (id) { await book.saveSources(); selected = id; render(); }
       });
       $('#sd-merge', box).addEventListener('click', async () => {
         const others = lib.all().filter((s) => s.id !== src.id && s.type === src.type);
@@ -215,12 +235,14 @@ export async function sourceCheck(ctx) {
   const typed = lib.all().filter((s) => s.type === 'other');
   const dupes = lib.possibleDuplicates();
   const variants = lib.spellingVariants();
+  const untidy = lib.all().filter((s) => wouldTidy(s, book.house));
   sec.push('<h3>Sources</h3>');
   const list = (arr, fn) => arr.slice(0, 40).map(fn).join('') + (arr.length > 40 ? `<p class="help">…and ${arr.length - 40} more (filter them on the Sources screen).</p>` : '');
   sec.push(`<details ${notCited.length ? '' : 'open'}><summary>${notCited.length} not cited anywhere</summary>${list(notCited, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
   sec.push(`<details><summary>${missing.length} with details missing</summary>${list(missing, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button> <span class="help">needs ${missingFields(s).map((k) => FIELDS[k].label.toLowerCase()).join(', ')}</span></div>`)}</details>`);
   sec.push(`<details><summary>${typed.length} typed by hand (not built from fields)</summary>${list(typed, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
   sec.push(`<details ${dupes.length ? 'open' : ''}><summary>${dupes.length} possible duplicate${dupes.length === 1 ? '' : 's'}</summary>${list(dupes, ([a, b]) => `<div class="chk-src"><button class="link" data-src="${a.id}">${escapeHtml(sourceLabel(a).text)}</button> and <button class="link" data-src="${b.id}">${escapeHtml(sourceLabel(b).text)}</button></div>`)}</details>`);
+  sec.push(`<details ${untidy.length ? 'open' : ''}><summary>${untidy.length} not yet in house style ${untidy.length ? '<button class="btn small" id="chk-tidy">Tidy all</button>' : ''}</summary>${list(untidy, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
   sec.push(`<details ${variants.length ? 'open' : ''}><summary>${variants.length} name${variants.length === 1 ? '' : 's'} spelled more than one way</summary>${variants.map((v, i) => `<div class="chk-src"><span class="help">${escapeHtml(FIELDS[v.field].label)}:</span> ${v.values.map((x) => `“${escapeHtml(x)}”`).join(' / ')} <button class="btn small" data-var="${i}">Make them the same</button></div>`).join('')}</details>`);
 
   await modal({
@@ -229,6 +251,14 @@ export async function sourceCheck(ctx) {
       for (const b of bd.querySelectorAll('[data-open]')) b.addEventListener('click', () => { close(null); ctx.openChapterAtNote(b.dataset.open, null); });
       for (const b of bd.querySelectorAll('[data-link]')) b.addEventListener('click', () => { close(null); ctx.openConvert(b.dataset.link); });
       for (const b of bd.querySelectorAll('[data-src]')) b.addEventListener('click', () => { close(null); ctx.showSource(b.dataset.src); });
+      const tb = bd.querySelector('#chk-tidy');
+      if (tb) tb.addEventListener('click', async (e) => {
+        e.preventDefault();
+        await book.snapshotSources('before tidy all');
+        for (const s of untidy) lib.update(s.id, s.type, s.fields); // update() applies house style
+        await book.saveSources();
+        close(null); toast(`${untidy.length} source${untidy.length === 1 ? '' : 's'} tidied. The library's earlier version is in Versions.`); ctx.refresh();
+      });
       for (const b of bd.querySelectorAll('[data-var]')) b.addEventListener('click', async () => {
         const v = variants[+b.dataset.var];
         let pick = null;

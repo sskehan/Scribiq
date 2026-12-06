@@ -28,6 +28,11 @@ function inlineHtml(node, opt) {
       if (h.trim()) out += `<${INLINE[t]}>${h}</${INLINE[t]}>`; else out += h;
       continue;
     }
+    if (t === 'SPAN' && c.classList.contains('inf')) {
+      const h = inlineHtml(c, opt);
+      if (h.trim()) out += `<span class="inf">${h}</span>`;
+      continue;
+    }
     if (t === 'SPAN') {
       // Word/Google paste: keep italic/bold expressed as styles
       const st = c.getAttribute('style') || '';
@@ -131,6 +136,7 @@ export class ChapterEditor {
     });
     this.body.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); this.addNote(); }
+      if (e.ctrlKey && e.altKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); this.command('inference'); }
     });
     this.renderNotes(true);
     this.renderEditorial();
@@ -354,8 +360,31 @@ export class ChapterEditor {
         break;
       }
       case 'note': { const msg = this.addNote(); if (msg) this.onChange('message', msg); return; }
+      case 'inference': { const msg = this.toggleInference(); if (msg) { this.onChange('message', msg); return; } break; }
     }
     this.bodyChanged();
+  }
+
+  // Mark the selected words as inference (not printed), or unmark if the cursor is in one.
+  toggleInference() {
+    const sel = getSelection();
+    if (!sel.rangeCount || !this.body.contains(sel.anchorNode)) return 'Select the words that are your inference first.';
+    let n = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+    const inside = n.closest && n.closest('span.inf');
+    if (inside && this.body.contains(inside)) {
+      const frag = document.createDocumentFragment();
+      while (inside.firstChild) frag.appendChild(inside.firstChild);
+      inside.replaceWith(frag);
+      return null;
+    }
+    if (sel.isCollapsed) return 'Select the words that are your inference first.';
+    const r = sel.getRangeAt(0);
+    const div = document.createElement('div');
+    div.appendChild(r.cloneContents());
+    if (div.querySelector('p,h2,blockquote,div,hr')) return 'Select words within one paragraph.';
+    document.execCommand('insertHTML', false, `<span class="inf">${div.innerHTML}</span>`);
+    for (const s2 of this.body.querySelectorAll('sup.nref')) s2.setAttribute('contenteditable', 'false');
+    return null;
   }
 
   unEd() {
