@@ -3,6 +3,13 @@
 A Windows 11 writing app for a family history book.
 **Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
 
+### New in 0.5.0 (Stage 5: the whole book)
+- **Voice › Whole book** tab: the voice meter for every chapter (sentence length, long sentences, passive verbs, avoided phrases, US spelling, unhedged inference, paragraphs Claude revised that you haven't checked, which voice guide each chapter was revised under). Amber marks figures well above the book's typical figure. Click a chapter to see the sentences, with **Find**.
+- **How John is named** across the book (from the style sheet row “Naming John Ellis Stewart”), and **phrases repeated** across chapters.
+- **Audit the whole book with Claude:** copy the book in parts into one chat in your Claude project; Claude returns a checklist of voice drift, facts that disagree between chapters, repetition and inference stated as fact. Tick items off; **Find** jumps to the words. Nothing is changed in your chapters. The results say when they're out of date.
+- **Out-of-date flags:** a small amber “v1” in the chapter list marks chapters revised under an older voice guide.
+- **Export** (top bar) now offers **Draft for review**, **Finished book (Word)** and **Finished book (PDF)**. Finished: page size (Royal, Demy, B5, US trade, A4), font, text size, contents page, page numbers (roman for front matter), chapters on a right-hand page, a **Before you publish** checklist.
+
 ### New in 0.4.0 (Stage 4: voice and Claude)
 - **Voice screen** (top bar): your rules, style sheet, phrases never to use, and **voice anchors** (select a passage you like in a chapter and press **Voice anchor**). Versioned: **Save as new version** keeps the old one.
 - **Export Claude project pack:** three files for your Claude project (voice guide, chapter summaries, project instructions).
@@ -103,5 +110,4 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 Backups are ordinary folders named `Scribiq backup <date> <title>` in your backup folder. The newest 5 are always kept.
 
 ## Coming next
-- **Stage 5:** voice meter, whole-book audit, finished export
 - **Stage 6:** people, places and timeline from your GEDCOM

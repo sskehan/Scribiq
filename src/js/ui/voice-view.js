@@ -4,17 +4,31 @@ import { $, modal, confirmBox, toast } from './common.js';
 import { saveVoice, newVersion, exportProjectPack } from '../voice/voice.js';
 import { fsx } from '../fsapi.js';
 import { escapeHtml, debounce, niceTime, newId } from '../util.js';
+import { createBookCheck } from './book-check.js';
 
 export function createVoiceView(ctx) {
-  // ctx: { book(), voice(), root, refresh() }
+  // ctx: { book(), voice(), root, refresh(), openAt(chId, text) }
   const root = ctx.root;
   const save = debounce(async () => { await saveVoice(ctx.book(), ctx.voice()); }, 600);
+  const check = createBookCheck(ctx);
+  let tab = 'guide';
+  const tabs = () => `<div class="vv-tabs" role="tablist"><button role="tab" data-tab="guide" class="${tab === 'guide' ? 'on' : ''}">Voice guide</button><button role="tab" data-tab="book" class="${tab === 'book' ? 'on' : ''}">Whole book</button></div>`;
+  const wireTabs = () => { for (const b of root.querySelectorAll('[data-tab]')) b.addEventListener('click', async () => { tab = b.dataset.tab; if (tab === 'book') await save.flush(); render(); }); };
+
+  async function renderBook() {
+    const v = ctx.voice();
+    root.innerHTML = `<div class="sv-head"><h1>Whole book <span class="chip grey">voice guide v${v.version}</span></h1>${tabs()}<span class="grow"></span><button class="btn" id="bc-refresh">Measure again</button></div><div class="bc-body" id="bc-root"><p class="help">Measuring…</p></div>`;
+    wireTabs();
+    $('#bc-refresh', root).addEventListener('click', () => renderBook());
+    await check.render($('#bc-root', root));
+  }
 
   function render() {
+    if (tab === 'book') return renderBook();
     const v = ctx.voice();
     root.innerHTML = `
       <div class="sv-head">
-        <h1>Voice guide <span class="chip grey">v${v.version}</span></h1>
+        <h1>Voice guide <span class="chip grey">v${v.version}</span></h1>${tabs()}
         <span class="help">${v.savedAt ? `Saved as v${v.version} ${escapeHtml(niceTime(new Date(v.savedAt)))}` : 'Changes save as you type.'}</span>
         <span class="grow"></span>
         <button class="btn" id="vv-history">Earlier versions</button>
@@ -43,6 +57,7 @@ export function createVoiceView(ctx) {
             </ol></div>
         </section>
       </div>`;
+    wireTabs();
     $('#vv-rules', root).addEventListener('input', (e) => { v.rules = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean); save(); });
     const drawStyle = () => {
       $('#vv-style', root).innerHTML = v.style.map((s, i) => `<div class="vv-row"><input data-i="${i}" data-k="label" value="${escapeHtml(s.label)}" placeholder="e.g. Naming John"><input data-i="${i}" data-k="value" value="${escapeHtml(s.value)}" placeholder="Your rule"><button class="icon-btn" data-rm="${i}" aria-label="Remove row">✕</button></div>`).join('');
@@ -88,5 +103,5 @@ export function createVoiceView(ctx) {
       catch (e) { toast(`Could not export: ${e}`, true); }
     });
   }
-  return { render };
+  return { render, showTab: (t) => { tab = t; render(); } };
 }

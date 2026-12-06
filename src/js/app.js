@@ -1,11 +1,13 @@
-// Scribiq - Stages 1-4 (voice and Claude passes added): writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
+// Scribiq - Stages 1-5 (whole-book voice check and finished export added): writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
 
 import { fsx, inApp } from './fsapi.js';
 import { Book } from './book.js';
 import { Backups } from './backup.js';
 import { ChapterEditor } from './editor.js';
 import { importDocx } from './importer.js';
-import { buildDocx, chapterHeading } from './exporter.js';
+import { buildDocx, chapterHeading, PAGE_SIZES, BOOK_FONTS } from './exporter.js';
+import { buildPrintHtml } from './print.js';
+import { preflight } from './preflight.js';
 import { chapterIssues, noteOrder } from './notes.js';
 import { $, toast, busy, modal, confirmBox } from './ui/common.js';
 import { noteDialog } from './ui/note-dialog.js';
@@ -18,7 +20,7 @@ import { createVoiceView } from './ui/voice-view.js';
 import { openPass } from './ui/pass-review.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -81,7 +83,8 @@ function renderBinder() {
     item.dataset.id = id;
     item.tabIndex = 0;
     item.setAttribute('role', 'button');
-    item.innerHTML = `<span class="num">${ch.kind === 'chapter' ? ch.number : '·'}</span><span class="t">${escapeHtml(ch.title || 'Untitled')}</span>${lvl ? `<span class="flag ${lvl}" title="${escapeHtml(issues.map((i) => i.text).join('\n'))}"></span>` : ''}`;
+    const oldVoice = app.voice && ch.voiceVersion && ch.voiceVersion < app.voice.version;
+    item.innerHTML = `<span class="num">${ch.kind === 'chapter' ? ch.number : '·'}</span><span class="t">${escapeHtml(ch.title || 'Untitled')}</span>${oldVoice ? `<span class="vflag" title="Revised under voice guide v${ch.voiceVersion}; the guide is now v${app.voice.version}">v${ch.voiceVersion}</span>` : ''}${lvl ? `<span class="flag ${lvl}" title="${escapeHtml(issues.map((i) => i.text).join('\n'))}"></span>` : ''}`;
     item.addEventListener('click', () => openChapter(id));
     item.addEventListener('keydown', (e) => { if (e.key === 'Enter') openChapter(id); });
     item.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; });
@@ -298,7 +301,7 @@ function showView(v) {
   $('#btn-voice').textContent = v === 'voice' ? 'Back to writing' : 'Voice';
   $('#btn-simple').classList.toggle('hidden', other);
   if (v === 'sources') { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
-  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll() }); voiceView.render(); }
+  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll(), openAt: (chId, text) => { showView('write'); openChapter(chId); if (text) setTimeout(() => findInText(text), 150); } }); voiceView.render(); }
 }
 const inSources = () => currentView === 'sources';
 
@@ -504,26 +507,82 @@ async function startExport() {
   if (!chapters.length) { toast('There is nothing to export yet.'); return; }
   const withIssues = chapters.filter((c) => chapterIssues(c, app.book.lib).some((i) => i.level === 'red'));
   const drafts = chapters.reduce((a, c) => a + countStatuses(c).draft, 0);
+  const pf = preflight(app.book, app.voice);
+  const fin0 = { page: 'royal', font: 'Palatino Linotype', sizePt: 11, contents: true, rightHand: true, ...(app.book.meta.finish || {}) };
+  const kinds = [
+    ['draft', 'Draft for review', 'Word file on A4, double-spaced feel, with the option of editorial notes. For reading and marking up.'],
+    ['word', 'Finished book (Word)', 'Book page size and font, contents page, page numbers, chapters on a new page. Ready for a printer or self-publishing.'],
+    ['pdf', 'Finished book (PDF)', 'The same layout, opened in your web browser to save as a PDF.'],
+  ];
   const body = `
-    <div class="field" style="margin-bottom:12px"><label for="x-author">Author name for the title page</label><input id="x-author" value="${escapeHtml(app.book.meta.author || '')}"></div>
-    <p class="cap">Notes</p>
-    <label class="opt"><input type="radio" name="x-mode" value="endnotes" checked> Word endnotes, numbered from 1 in each chapter and printed at the end of that chapter (Chicago 18th)</label>
-    <label class="opt"><input type="radio" name="x-mode" value="list"> Typed list at the end of each chapter (for programs other than Word)</label>
+    <div class="pass-grid x-kinds">${kinds.map(([k, l, d], i) => `<label class="pass-opt ${i === 0 ? 'on' : ''}"><input type="radio" name="x-kind" value="${k}" ${i === 0 ? 'checked' : ''}> <b>${l}</b><span>${d}</span></label>`).join('')}</div>
+    <div class="field" style="margin:12px 0"><label for="x-author">Author name for the title page</label><input id="x-author" value="${escapeHtml(app.book.meta.author || '')}"></div>
+    <div id="x-draft">
+      <p class="cap">Notes</p>
+      <label class="opt"><input type="radio" name="x-mode" value="endnotes" checked> Word endnotes, numbered from 1 in each chapter and printed at the end of that chapter (Chicago 18th)</label>
+      <label class="opt"><input type="radio" name="x-mode" value="list"> Typed list at the end of each chapter (for programs other than Word)</label>
+      <label class="opt"><input type="checkbox" id="x-ed"> Include editorial notes and unreferenced notes</label>
+    </div>
+    <div id="x-fin" class="hidden">
+      <div class="x-fin-grid">
+        <div class="field"><label for="x-page">Page size</label><select id="x-page">${Object.entries(PAGE_SIZES).map(([k, v]) => `<option value="${k}" ${fin0.page === k ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}</select></div>
+        <div class="field"><label for="x-font">Font</label><select id="x-font">${BOOK_FONTS.map((f) => `<option ${fin0.font === f ? 'selected' : ''} style="font-family:'${f}'">${f}</option>`).join('')}</select></div>
+        <div class="field"><label for="x-size">Text size</label><select id="x-size">${[10.5, 11, 11.5, 12].map((n) => `<option value="${n}" ${fin0.sizePt === n ? 'selected' : ''}>${n} pt</option>`).join('')}</select></div>
+      </div>
+      <label class="opt"><input type="checkbox" id="x-toc" ${fin0.contents ? 'checked' : ''}> Contents page</label>
+      <label class="opt"><input type="checkbox" id="x-right" ${fin0.rightHand ? 'checked' : ''}> Start each chapter on a right-hand page, as printed books do</label>
+      <p class="help" id="x-fin-help"></p>
+      <p class="cap">Before you publish</p>
+      ${pf.rows.filter((r) => r.n).length ? pf.rows.filter((r) => r.n).map((r) => `<div class="pf-row"><span class="chip ${r.level}">${r.n}</span><div><b>${escapeHtml(r.label)}</b><div class="help">${escapeHtml(r.names.slice(0, 8).join(', '))}${r.names.length > 8 ? ` and ${r.names.length - 8} more` : ''} · ${escapeHtml(r.fix)}</div></div></div>`).join('')
+        : '<div class="issue ok">Everything is ready: every note is linked, checked and in place.</div>'}
+      ${pf.red ? '<p class="help">You can still export; red items show as “?” or print as they are.</p>' : ''}
+    </div>
     <label class="opt"><input type="checkbox" id="x-bib" checked> Bibliography at the back</label>
-    <label class="opt"><input type="checkbox" id="x-ed"> Draft copy: include editorial notes and unreferenced notes</label>
+    <div id="x-draftwarn">
     ${drafts ? `<div class="issue amber">${drafts} note${drafts > 1 ? 's are' : ' is'} not yet linked to a source. ${drafts > 1 ? 'They print' : 'It prints'} exactly as typed in your draft and ${drafts > 1 ? 'are' : 'is'} not in the bibliography.</div>` : '<div class="issue ok">Every note is linked to a source.</div>'}
-    ${withIssues.length ? `<div class="issue amber">${withIssues.length} chapter${withIssues.length > 1 ? 's have' : ' has'} note problems (shown with “?”): ${withIssues.map((c) => escapeHtml(chapterHeading(c))).join(', ')}.</div>` : ''}
+    ${withIssues.length ? `<div class="issue amber">${withIssues.length} chapter${withIssues.length > 1 ? 's have' : ' has'} note problems (shown with “?”): ${withIssues.map((c) => escapeHtml(chapterHeading(c))).join(', ')}.</div>` : ''}</div>
     <p class="help">Saved in the book's <b>exports</b> folder.</p>`;
   let opts = null;
-  const ok = await modal({ title: 'Export to Word', body, buttons: [{ label: 'Cancel', value: false }, { label: 'Export', kind: 'primary', value: true, action: (bd) => {
-    opts = { author: $('#x-author', bd).value.trim(), includeEditorial: $('#x-ed', bd).checked, notesMode: bd.querySelector('input[name=x-mode]:checked').value, bibliography: $('#x-bib', bd).checked, cite: app.book.citeOpts };
-  } }] });
+  let kind = 'draft';
+  const ok = await modal({ title: 'Export the book', wide: true, body, buttons: [{ label: 'Cancel', value: false }, { label: 'Export', kind: 'primary', value: true, action: (bd) => {
+    kind = bd.querySelector('input[name=x-kind]:checked').value;
+    opts = { author: $('#x-author', bd).value.trim(), bibliography: $('#x-bib', bd).checked, cite: app.book.citeOpts };
+    if (kind === 'draft') Object.assign(opts, { includeEditorial: $('#x-ed', bd).checked, notesMode: bd.querySelector('input[name=x-mode]:checked').value });
+    else opts.finished = { page: $('#x-page', bd).value, font: $('#x-font', bd).value, sizePt: +$('#x-size', bd).value, contents: $('#x-toc', bd).checked, rightHand: $('#x-right', bd).checked };
+  } }], onMount: (bd) => {
+    const sync = () => {
+      const k = bd.querySelector('input[name=x-kind]:checked').value;
+      for (const l of bd.querySelectorAll('.x-kinds .pass-opt')) l.classList.toggle('on', l.querySelector('input').checked);
+      $('#x-draft', bd).classList.toggle('hidden', k !== 'draft');
+      $('#x-fin', bd).classList.toggle('hidden', k === 'draft');
+      $('#x-draftwarn', bd).classList.toggle('hidden', k !== 'draft');
+      $('#x-fin-help', bd).innerHTML = k === 'word'
+        ? 'Notes are real Word endnotes at the end of each chapter. When you open the file, Word asks to <b>update fields</b>: choose <b>Yes</b> to fill in the contents page numbers.'
+        : 'Scribiq opens the book in your web browser with the print window. Choose <b>Save as PDF</b>. Page numbers are already set and each chapter starts on a new page (web browsers can’t force a right-hand page; the Word export can). The contents page lists the chapters; for page numbers in the contents, export to Word and use <b>File › Save as › PDF</b> there.';
+    };
+    for (const r of bd.querySelectorAll('input[name=x-kind]')) r.addEventListener('change', sync);
+    sync();
+  } });
   if (!ok) return;
-  if (opts.author !== app.book.meta.author) { app.book.meta.author = opts.author; await app.book.saveMeta(); }
+  if (opts.author !== app.book.meta.author) app.book.meta.author = opts.author;
+  if (opts.finished) app.book.meta.finish = opts.finished;
+  await app.book.saveMeta();
+  const title = safeFileName(app.book.meta.title);
+  if (kind === 'pdf') {
+    try {
+      const { html } = buildPrintHtml(app.book.meta, chapters, app.book.lib, opts);
+      const path = app.book.p('exports', `${title} for PDF ${stamp()}.html`);
+      await fsx.writeText(path, html);
+      await fsx.openPath(path);
+      modal({ title: 'Opening in your web browser', body: `<p>The finished book has opened in your web browser, with the print window.</p><ol class="steps"><li>For <b>Destination</b> (or Printer), choose <b>Save as PDF</b>.</li><li>Under <b>More settings</b>, set <b>Margins</b> to <b>Default</b> and untick <b>Headers and footers</b>.</li><li>Press <b>Save</b>, and save the PDF in your book's exports folder.</li></ol><p class="help">If nothing opened, the page is saved in the exports folder as “${escapeHtml(baseName(path))}”; double-click it.</p>`, buttons: [{ label: 'Show the file', action: () => { fsx.reveal(path); } }, { label: 'OK', kind: 'primary', value: true }] });
+    } catch (e) { modal({ title: 'Export failed', body: `<p>${escapeHtml(String(e))}</p>` }); }
+    return;
+  }
   busy('Building the Word file…');
   try {
     const { data } = await buildDocx(app.book.meta, chapters, app.book.lib, opts, window.JSZip);
-    const name = `${safeFileName(app.book.meta.title)} ${opts.includeEditorial ? 'DRAFT ' : ''}${stamp()}.docx`;
+    const label = opts.finished ? 'FINISHED ' : opts.includeEditorial ? 'DRAFT ' : '';
+    const name = `${title} ${label}${stamp()}.docx`;
     const path = app.book.p('exports', name);
     await fsx.writeBytes(path, data);
     busy(null);
