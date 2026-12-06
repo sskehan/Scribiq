@@ -3,6 +3,9 @@
 A Windows 11 writing app for a family history book.
 **Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
 
+### New in 0.6.2
+- **Several books:** click the book title at the top left (or **Settings › Switch book…**) to open another book or start a new one. Scribiq saves and backs up the open book first. The welcome screen lists recent books.
+
 ### Fixed in 0.6.1
 - **Show in folder** now opens File Explorer at the exported file. Before, a book title with spaces sent Explorer to Documents instead.
 - After an export, a box shows exactly where the file was saved, with **Open in Word**, **Show in folder** and **Copy the location**.

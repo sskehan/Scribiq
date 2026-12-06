@@ -22,7 +22,7 @@ import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -449,6 +449,7 @@ function showEmpty() {
   $('#e-add').addEventListener('click', addChapter);
   $('#inspector').innerHTML = '';
   $('#wordbar').innerHTML = '';
+  if (app.book) renderBinder();
 }
 
 async function addChapter() {
@@ -649,7 +650,7 @@ async function openSettings() {
     <div class="field" style="margin-bottom:10px"><label for="s-title">Book title</label><input id="s-title" value="${escapeHtml(app.book.meta.title)}"></div>
     <div class="field" style="margin-bottom:16px"><label for="s-author">Author</label><input id="s-author" value="${escapeHtml(app.book.meta.author || '')}"></div>
     <p class="cap">Book folder</p>
-    <div class="pathbox" style="margin-bottom:16px"><div class="path">${escapeHtml(app.book.dir)}</div><button class="btn" id="s-openbook">Open in File Explorer</button></div>
+    <div class="pathbox" style="margin-bottom:16px"><div class="path">${escapeHtml(app.book.dir)}</div><button class="btn" id="s-openbook">Open in File Explorer</button><button class="btn" id="s-switch">Switch book…</button></div>
     <p class="cap">Backups</p>
     <div class="pathbox"><div class="path ${s.backupDir ? '' : 'empty'}" id="s-b1">${escapeHtml(s.backupDir || 'Not chosen yet')}</div><button class="btn" id="s-pick1">Choose</button></div>
     <p class="help" style="margin-bottom:10px">Pick a folder on the QNAP, e.g. a mapped drive or \\\\QNAP\\Backups.</p>
@@ -679,6 +680,7 @@ async function openSettings() {
     buttons: [{ label: 'Back up now', left: true, action: async () => { await save(); await backupNow(); return false; } }, { label: 'Done', kind: 'primary', value: true, action: () => save() }],
     onMount: async (bd) => {
       $('#s-openbook', bd).addEventListener('click', () => fsx.reveal(app.book.dir));
+      $('#s-switch', bd).addEventListener('click', () => { bd.querySelector('[data-x]').click(); setTimeout(switchBook, 50); });
       $('#s-pick1', bd).addEventListener('click', async () => { const p = await fsx.pickFolder('Choose the backup folder'); if (p) { pending.backupDir = p; $('#s-b1', bd).textContent = p; $('#s-b1', bd).classList.remove('empty'); } });
       $('#s-pick2', bd).addEventListener('click', async () => { const p = await fsx.pickFolder('Choose a second backup folder'); if (p) { pending.backupDir2 = p; $('#s-b2', bd).textContent = p; $('#s-b2', bd).classList.remove('empty'); } });
       $('#s-clear2', bd).addEventListener('click', () => { pending.backupDir2 = ''; $('#s-b2', bd).textContent = 'Second place (optional), e.g. OneDrive'; $('#s-b2', bd).classList.add('empty'); });
@@ -698,7 +700,7 @@ async function openSettings() {
     pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNewspapers: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked };
     app.book.meta.settings = pending;
     await app.book.saveMeta();
-    $('#booktitle').textContent = app.book.meta.title;
+    $('#booktitle').innerHTML = `${escapeHtml(app.book.meta.title)} <span class="caret">▾</span>`;
     renderStatus();
     refreshAll();
   }
@@ -770,6 +772,7 @@ async function openBookAt(dir) {
     showView('write');
     app.backups = new Backups(book);
     localStorage.setItem('scribiq.lastBook', dir);
+    rememberBook(dir, book.meta.title);
     const recovered = await book.recoverJournal();
     book.pruneSnapshots().catch(() => {});
     book.on((what) => { if (what === 'status' || what === 'dirty') renderStatus(); });
@@ -790,8 +793,66 @@ function showWorkspace() {
   $('#screen-root').innerHTML = '';
   $('#topbar').classList.remove('hidden');
   $('#workspace').classList.remove('hidden');
-  $('#booktitle').textContent = app.book.meta.title;
+  $('#booktitle').innerHTML = `${escapeHtml(app.book.meta.title)} <span class="caret">▾</span>`;
   if (localStorage.getItem('scribiq.simple') === '1') document.body.classList.add('simple');
+}
+
+// ---------------------------------------------------------------- several books
+function recentBooks() {
+  try { return JSON.parse(localStorage.getItem('scribiq.recent') || '[]'); } catch (e) { return []; }
+}
+function rememberBook(dir, title) {
+  const list = recentBooks().filter((b) => b.dir !== dir);
+  list.unshift({ dir, title, at: new Date().toISOString() });
+  localStorage.setItem('scribiq.recent', JSON.stringify(list.slice(0, 12)));
+}
+function forgetBook(dir) {
+  localStorage.setItem('scribiq.recent', JSON.stringify(recentBooks().filter((b) => b.dir !== dir)));
+}
+
+// Save and back up the open book, then leave it.
+async function closeCurrentBook() {
+  if (!app.book) return true;
+  busy('Saving and backing up this book…');
+  try {
+    await app.book.saveDirty();
+    if (app.backups && app.backups.configured && app.book.changedSinceBackup !== false) await app.backups.run('switch').catch(() => {});
+  } finally { busy(null); }
+  if (app.backups) app.backups.stop();
+  app.book = null; app.currentId = null;
+  return true;
+}
+
+async function pickBookFolder() {
+  const dir = await fsx.pickFolder('Choose your book folder');
+  if (!dir) return null;
+  if (!(await Book.isBookFolder(dir))) { toast('That folder does not hold a Scribiq book. Choose the folder that contains scribiq-book.json.', true, 7000); return null; }
+  return dir;
+}
+
+async function switchBook() {
+  const others = recentBooks().filter((b) => !app.book || b.dir !== app.book.dir);
+  let choice = null;
+  await modal({
+    title: 'Your books', wide: false,
+    body: `<p class="help">Each book is its own folder, with its own chapters, sources, voice guide, family tree and backups. Scribiq saves and backs up this book before switching.</p>
+      ${app.book ? `<div class="bk-row cur"><div><b>${escapeHtml(app.book.meta.title)}</b><div class="help">${escapeHtml(app.book.dir)}</div></div><span class="chip ok">Open now</span></div>` : ''}
+      ${others.map((b, i) => `<div class="bk-row"><div><b>${escapeHtml(b.title || 'Untitled')}</b><div class="help">${escapeHtml(b.dir)}</div></div><button class="link" data-forget="${i}" title="Remove from this list (the book itself is not touched)">Remove</button><button class="btn small primary" data-open="${i}">Open</button></div>`).join('')}`,
+    buttons: [
+      { label: 'Open a book folder…', left: true, action: async () => { const d = await pickBookFolder(); if (!d) return false; choice = { open: d }; } },
+      { label: 'Start a new book', action: () => { choice = { setup: true }; } },
+      { label: 'Close', kind: 'primary', value: null },
+    ],
+    onMount: (bd, close) => {
+      for (const b of bd.querySelectorAll('[data-open]')) b.addEventListener('click', () => { choice = { open: others[+b.dataset.open].dir }; close(null); });
+      for (const b of bd.querySelectorAll('[data-forget]')) b.addEventListener('click', () => { forgetBook(others[+b.dataset.forget].dir); b.closest('.bk-row').remove(); });
+    },
+  });
+  if (!choice || (choice.open && app.book && choice.open === app.book.dir)) return;
+  if (choice.open && !(await Book.isBookFolder(choice.open).catch(() => false))) { toast('That book is no longer where it was. Use Open a book folder… to find it.', true, 7000); return; }
+  await closeCurrentBook();
+  if (choice.setup) { $('#topbar').classList.add('hidden'); $('#workspace').classList.add('hidden'); showSetup(); }
+  else await openBookAt(choice.open);
 }
 
 function showWelcome(message = '') {
@@ -805,9 +866,15 @@ function showWelcome(message = '') {
       <button class="choice" id="w-new"><b>Start a new book</b><span>Set up a book folder and backups, then import your Word draft.</span></button>
       <button class="choice" id="w-open"><b>Open a book</b><span>Choose a folder that already holds a Scribiq book.</span></button>
     </div>
+    ${recentBooks().length ? `<p class="cap" style="margin-top:22px">Recent books</p>${recentBooks().map((b, i) => `<button class="bk-row bk-btn" data-recent="${i}"><div><b>${escapeHtml(b.title || 'Untitled')}</b><div class="help">${escapeHtml(b.dir)}</div></div><span class="btn small">Open</span></button>`).join('')}` : ''}
     ${inApp ? '' : '<p class="help" style="margin-top:18px">Test mode: running in a browser, nothing is written to disk.</p>'}
   </div></div>`;
   $('#w-new').addEventListener('click', showSetup);
+  for (const b of document.querySelectorAll('[data-recent]')) b.addEventListener('click', async () => {
+    const r = recentBooks()[+b.dataset.recent];
+    if (await Book.isBookFolder(r.dir).catch(() => false)) openBookAt(r.dir);
+    else showWelcome(`“${r.title}” is no longer at ${r.dir}. Use Open a book to find it.`);
+  });
   $('#w-open').addEventListener('click', async () => {
     const dir = await fsx.pickFolder('Choose your book folder');
     if (!dir) return;
@@ -911,6 +978,7 @@ function wire() {
   $('#btn-settings').innerHTML = ICONS.gear;
   $('#btn-help').innerHTML = ICONS.help;
   $('#btn-add').addEventListener('click', addChapter);
+  $('#booktitle').addEventListener('click', switchBook);
   $('#btn-import').addEventListener('click', startImport);
   $('#btn-export').addEventListener('click', startExport);
   $('#btn-backup').addEventListener('click', backupNow);

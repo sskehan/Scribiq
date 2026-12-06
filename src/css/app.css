@@ -452,3 +452,10 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 #i-people .ppl span { color: var(--muted); font-size: 12px; }
 #i-people { margin-bottom: 14px; }
 .savedpath { font: 12.5px ui-monospace, Consolas, monospace; background: #F4F2EC; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; word-break: break-all; user-select: all; }
+#topbar .booktitle { background: none; border: 0; cursor: pointer; text-align: left; padding: 4px 8px; border-radius: 6px; max-width: 360px; }
+#topbar .booktitle:hover { background: rgba(255,255,255,.08); color: #fff; }
+#topbar .booktitle .caret { font-style: normal; font-size: 11px; opacity: .7; }
+.bk-row { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: #fff; }
+.bk-row > div { flex: 1; min-width: 0; } .bk-row .help { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-row.cur { background: #F2F5F9; border-color: #C9D6E8; }
+.bk-btn { width: 100%; text-align: left; font: inherit; cursor: pointer; } .bk-btn:hover { border-color: #1F3A5F; }
