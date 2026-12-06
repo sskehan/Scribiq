@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribiq</title>
+<link rel="stylesheet" href="css/app.css">
+<script src="vendor/jszip.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header id="topbar" class="hidden">
+    <div class="brand"><img src="app-icon.png" alt="">Scribiq</div>
+    <div class="booktitle" id="booktitle"></div>
+    <button class="btn" id="btn-simple" title="Hide or show the side panels (Ctrl+.)">Focus mode</button>
+    <button class="btn" id="btn-sources" title="Your source library">Sources</button>
+    <button class="btn" id="btn-import">Import Word draft</button>
+    <button class="btn" id="btn-export">Export to Word</button>
+    <button class="btn" id="btn-backup">Back up now</button>
+    <button class="icon-btn" id="btn-settings" aria-label="Settings and backups" title="Settings and backups"></button>
+    <button class="icon-btn" id="btn-help" aria-label="Quick guide" title="Quick guide"></button>
+    <div id="status" role="status" title="Saving and backup status"><span class="dot"></span><span id="status-text">Saved</span></div>
+  </header>
+
+  <div id="workspace" class="hidden">
+    <nav id="binder" aria-label="Chapters">
+      <div class="binder-head"><span class="cap" style="margin:0">Manuscript</span>
+        <button class="icon-btn" id="btn-add" aria-label="Add a chapter" title="Add a chapter"></button></div>
+      <div id="binder-list"></div>
+      <div class="binder-foot">
+        <button class="btn small" id="btn-trash">Trash</button>
+      </div>
+    </nav>
+
+    <main id="centre">
+      <div id="toolbar">
+        <button class="icon-btn" data-cmd="bold" aria-label="Bold (Ctrl+B)" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button class="icon-btn" data-cmd="italic" aria-label="Italic (Ctrl+I)" title="Italic (Ctrl+I)"><i style="font-family:Georgia">I</i></button>
+        <span class="sep"></span>
+        <button class="btn small" data-cmd="p" title="Normal paragraph">Paragraph</button>
+        <button class="btn small" data-cmd="h2" title="Section heading inside the chapter">Heading</button>
+        <button class="btn small" data-cmd="quote" title="Quoted passage">Quote</button>
+        <button class="btn small" data-cmd="scene" title="Scene break">Scene break</button>
+        <span class="sep"></span>
+        <button class="btn small accent" data-cmd="note" title="Add a note at the cursor (Ctrl+Alt+N)">Add note</button>
+        <button class="btn small tb-ed" data-cmd="ednote" title="Mark this paragraph as an editorial note (not printed)">Editorial note</button>
+        <span class="grow"></span>
+        <button class="btn small" id="btn-snapshot" title="Save a named version of this chapter">Save version</button>
+      </div>
+      <div id="scroller">
+        <div id="page"></div>
+      </div>
+      <div id="wordbar"></div>
+    </main>
+
+    <aside id="inspector" aria-label="Chapter details"></aside>
+    <section id="sources-view" class="hidden" aria-label="Sources"></section>
+  </div>
+
+  <div id="screen-root"></div>
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="busy" class="hidden"><div class="box" id="busy-text">Working…</div></div>
+</body>
+</html>

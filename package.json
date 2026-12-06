@@ -1,0 +1,12 @@
+{
+  "name": "scribiq",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Scribiq - a writing app for a family history book",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

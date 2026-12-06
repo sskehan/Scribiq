@@ -1,0 +1,87 @@
+# Scribiq
+
+A Windows 11 writing app for a family history book.
+**Version 0.2.0: Stage 1 (writing and safety) + Stage 2 (sources in Chicago 18th style).**
+
+### Writing and safety (Stage 1)
+- Chapters in a binder you can drag to reorder; numbers update by themselves
+- Editor with headings, quotes, scene breaks and editorial notes (amber, never printed)
+- Imports your Word draft: chapters, notes and editorial notes, with a check screen first
+- Saves about a second after you stop typing (safe saving: no half-written files)
+- Versions of every chapter, and of the source library; backups of the whole book to the QNAP every hour and on close
+- Restore any version, any backup, anything in the Trash
+
+### Sources (Stage 2)
+- **One source library** for the whole book. Each source is entered once; every note points to it. Correct it once and every note updates.
+- **17 source types** for family history: book, chapter, journal, newspaper, web page, dictionary/encyclopedia entry, thesis, archival record, birth/death/marriage record, census, parish register, passenger list, will/probate, letter, interview, photograph/map, and "other (typed by hand)".
+- **Chicago Manual of Style, 18th edition**, built by one formatter: full note the first time a source is cited in a chapter, shortened note after that, never "ibid."; et al. rules for notes and bibliography; place of publication optional (off by default); commas inside quotation marks; dates as "23 June 1869" (or "June 23, 1869").
+- **Link notes to sources** turns your draft's typed notes into linked citations:
+  - **Ask Claude** (uses your Claude Pro plan): Scribiq writes a prompt for a chapter's notes, you paste it into your Claude project, then paste the reply back. The reply is checked strictly.
+  - **Offline suggestions**: reads standard book, newspaper and record citations.
+  - Either way, **every note is shown beside your draft** before you confirm it, with any words that would be lost highlighted in red. Nothing changes until you confirm.
+- **Import from Zotero** (CSL JSON, RIS or BibTeX), with duplicates detected.
+- **Source check**: notes not linked, empty or unreferenced notes, sources never cited, details missing, possible duplicates, and the same archive or place spelled two ways (fixed in one click).
+- **Word export with real endnotes**, numbered from 1 in each chapter and printed at the end of that chapter, plus a **bibliography**. (Open the file in Word. LibreOffice and Google Docs put all endnotes at the very end; use the "typed list" export option for those.)
+
+Your book is **not** stored in this repository. It lives in the folder you choose on your PC.
+
+---
+
+## First-time setup
+
+### 1. Put the code on GitHub
+1. On GitHub, click **New repository**. Name it `scribiq`. Private is fine. Don't add a README. Click **Create repository**.
+2. On the new page, click **uploading an existing file**.
+3. Unzip `Scribiq-v0.2.0.zip` on your PC and open the `scribiq` folder inside it.
+4. Select **everything** in that folder (Ctrl+A), including the `.github` folder, and drag it onto the GitHub page.
+5. Wait until every file is listed, then click **Commit changes**.
+
+### 2. Let GitHub build the installer
+1. Click the **Actions** tab. A run called **Build Scribiq for Windows** starts by itself.
+2. The first build takes about 15–20 minutes. A green tick means it worked.
+3. Go back to the repository's main page. On the right, under **Releases**, click **Scribiq v0.2.0**.
+
+### 3. Install
+1. Download the file ending in **`_x64-setup.exe`**.
+2. Double-click it. Windows will say **"Windows protected your PC"** because the app isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
+3. Scribiq appears in the Start menu.
+
+### 4. Set up your book (inside Scribiq)
+1. Choose **Start a new book**. Enter the title and your name.
+2. **Where to keep the book:** a folder on this PC, e.g. Documents.
+3. **Backup folder:** a folder on the QNAP.
+4. Click **Import Word draft**, choose your .docx, read the check screen, then **Finish import**.
+
+### 5. Link your notes to sources
+1. Open a chapter. In the right-hand panel press **Link N notes to sources**.
+2. Choose **Ask Claude to read the notes** → **Copy for Claude** → in Claude open your book's project, start a new chat, paste, send → copy Claude's whole reply → paste it into Scribiq → **Check the reply**.
+3. Read each note beside your draft. **Confirm** the ones that are right; **Edit source** or fix the page number where needed; **Skip** anything to leave it as draft text for now.
+4. Do one chapter at a time. A fresh Claude chat per chapter keeps within your Pro usage.
+
+### Zotero
+In Zotero select the items (or a collection), right-click › **Export Items…** › format **CSL JSON** › save. In Scribiq: **Sources › Import from Zotero**.
+
+---
+
+## Updating to a new version
+1. Open the repository on GitHub and click **Add file › Upload files**.
+2. Drag in everything from the new version's `scribiq` folder (it replaces the old files). **Commit changes**.
+3. When the new release appears under **Releases**, download its `_x64-setup.exe` and run it. Your book is not touched.
+
+## Where things are
+| In your book folder | What's in it |
+|---|---|
+| `scribiq-book.json` | Title, chapter order, settings |
+| `chapters` | One file per chapter (text and notes) |
+| `sources.json` | The source library |
+| `snapshots` | Earlier versions of each chapter, and of the library (`_sources`) |
+| `trash` | Deleted chapters (restorable) |
+| `exports` | Word files you've exported |
+
+Backups are ordinary folders named `Scribiq backup <date> <title>` in your backup folder. The newest 5 are always kept.
+
+## Coming next
+- **Stage 3:** inference marking, exact transcriptions with quote checking, evidence notes on sources
+- **Stage 4:** voice guide, Copy for Claude passes (Flow, Human, AI check), review screen for Claude's rewrites
+- **Stage 5:** voice meter, whole-book audit, finished export
+- **Stage 6:** people, places and timeline from your GEDCOM
