@@ -241,7 +241,12 @@ export function citeSource(src, kind, locator = '', opts = {}) {
       return J(T('description'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), T('extra'), online(), accessed());
     }
     case 'vital': {
-      if (short) return J(rich(f.shortTitle || f.recordType), T('persons'), year, loc);
+      if (short) {
+        // a short title that already names the people or the year stands alone
+        const st = f.shortTitle || '';
+        const self = st && (/\b\d{4}\b/.test(st) || String(f.persons || '').split(/[\s,&]+/).some((w) => w.length > 3 && st.includes(w)));
+        return self ? J(rich(st), loc) : J(rich(st || f.recordType), T('persons'), year, loc);
+      }
       return J(T('jurisdiction'), T('recordType'), T('persons'), D('date'), T('district'), T('reference'), loc, T('extra'), online(), accessed());
     }
     case 'census': {
@@ -369,4 +374,32 @@ export function sourceLabel(src) {
 // Sort key for the bibliography: ignore a leading "The"/"A", quotes and italics.
 export function bibSortKey(html) {
   return String(html).replace(/<[^>]+>/g, '').replace(/^[“"‘']+/, '').replace(/^(The|A|An)\s+/i, '').toLowerCase();
+}
+
+// Chicago title case (CMOS 18 "title case"): capitalise major words; lower-case articles,
+// prepositions, coordinating conjunctions, "to" and "as" unless first, last or after a colon.
+const LOWER = new Set(['a', 'an', 'the', 'and', 'but', 'for', 'or', 'nor', 'so', 'yet', 'as', 'to', 'at', 'by', 'in', 'of', 'off', 'on', 'per', 'up', 'via', 'from', 'into', 'onto', 'upon', 'with', 'within', 'without', 'over', 'under', 'between', 'among', 'about', 'after', 'before', 'during', 'through', 'toward', 'towards', 'against', 'like', 'near', 'than', 'unto', 'versus', 'vs']);
+export function titleCase(s) {
+  const words = String(s ?? '').split(/(\s+)/);
+  const idx = words.map((w, i) => (/\S/.test(w) ? i : -1)).filter((i) => i >= 0);
+  const first = idx[0], last = idx[idx.length - 1];
+  let afterColon = false;
+  return words.map((w, i) => {
+    if (!/\S/.test(w)) return w;
+    const core = w.replace(/^[^A-Za-z\u00C0-\u024F]+|[^A-Za-z\u00C0-\u024F]+$/g, '');
+    const lower = core.toLowerCase();
+    let out = w;
+    const keep = /[A-Z].*[A-Z]|^[A-Z]{2,}$|[a-z][A-Z]/.test(core); // McCarron, HMS, iPhone
+    if (!keep) {
+      const cap = i === first || i === last || afterColon || !LOWER.has(lower);
+      out = cap ? w.replace(core, core.charAt(0).toUpperCase() + core.slice(1)) : w.replace(core, lower);
+      out = out.replace(/-([a-z])/g, (m, c) => '-' + c.toUpperCase());
+    }
+    afterColon = /[:?!—]$/.test(w);
+    return out;
+  }).join('');
+}
+export function looksSentenceCase(s) {
+  const words = String(s ?? '').split(/\s+/).slice(1).filter((w) => /^[a-z]{4,}/.test(w) && !LOWER.has(w.replace(/[^a-z]/g, '')));
+  return words.length >= 2;
 }

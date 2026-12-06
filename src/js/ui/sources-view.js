@@ -161,11 +161,13 @@ async function zoteroImport(ctx) {
   try { parsed = parseZoteroExport(await fsx.readText(path), path); } catch (e) { modal({ title: 'Could not read that file', body: `<p>${escapeHtml(String(e.message || e))}</p><p class="help">In Zotero: select the items, right-click, <b>Export Items…</b>, choose <b>CSL JSON</b>.</p>` }); return; }
   const items = parsed.items.map((it) => ({ ...it, dupe: book.lib.findDuplicate(it.type, it.fields) }));
   const fresh = items.filter((i) => !i.dupe).length;
-  const rows = items.map((it, i) => `<tr><td><input type="checkbox" data-i="${i}" ${it.dupe ? '' : 'checked'} aria-label="Import this item"></td><td>${escapeHtml(TYPE[it.type]?.label || it.type)}</td><td>${end(citeSource(it, 'full', '', book.citeOpts))}</td><td>${it.dupe ? '<span class="chip amber">Already in library</span>' : it.type === 'other' ? '<span class="chip amber">Typed by hand</span>' : '<span class="chip ok">New</span>'}</td></tr>`).join('');
+  const rows = items.map((it, i) => `<tr><td><input type="checkbox" data-i="${i}" ${it.dupe ? '' : 'checked'} aria-label="Import this item"></td><td>${escapeHtml(TYPE[it.type]?.label || it.type)}</td><td>${end(citeSource(it, 'full', '', book.citeOpts))}</td><td>${it.dupe ? '<span class="chip amber">Already in library</span>' : it.type === 'other' ? '<span class="chip amber">Typed by hand</span>' : '<span class="chip ok">New</span>'}${(it.warnings || []).map((w) => `<span class="chip ${/does not match/.test(w) ? 'red' : 'grey'}">${escapeHtml(w)}</span>`).join('')}</td></tr>`).join('');
+  const dateProblems = items.filter((it) => (it.warnings || []).some((w) => /does not match/.test(w))).length;
   let chosen = [];
   const ok = await modal({
     title: `Import from Zotero (${parsed.format})`, wide: true,
     body: `<p>${items.length} items found, ${fresh} new. Each is shown as it will print in Chicago 18th style. Untick anything you don't want.</p>
+      ${dateProblems ? `<div class="issue red">${dateProblems} item${dateProblems > 1 ? 's have a date' : ' has a date'} that doesn't match the year in its title. Import them and correct the date on the Sources screen, or fix them in Zotero first.</div>` : ''}
       <div style="max-height:55vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px"><table class="grid"><thead><tr><th></th><th>Type</th><th>First note</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`,
     buttons: [{ label: 'Cancel', value: false }, { label: 'Import ticked', kind: 'primary', value: true, action: (bd) => { chosen = [...bd.querySelectorAll('[data-i]:checked')].map((c) => items[+c.dataset.i]); } }],
   });

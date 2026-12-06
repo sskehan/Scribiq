@@ -1,7 +1,7 @@
 // The form for one source: type, the fields that type needs, and live Chicago previews.
 
 import { TYPES, TYPE, FIELDS, missingFields } from '../cite/types.js';
-import { citeSource, bibEntry, end } from '../cite/chicago.js';
+import { citeSource, bibEntry, end, titleCase } from '../cite/chicago.js';
 import { escapeHtml } from '../util.js';
 
 let listSeq = 0;
@@ -45,8 +45,16 @@ export function sourceForm(container, { type = 'book', fields = {} } = {}, { lib
         const lid = list.length ? `dl-${uid}-${k}` : '';
         input = `<input id="${id}" data-k="${k}" value="${escapeHtml(v)}" ${lid ? `list="${lid}"` : ''} autocomplete="off">${lid ? `<datalist id="${lid}">${list.map((x) => `<option value="${escapeHtml(x)}">`).join('')}</datalist>` : ''}`;
       }
-      return `<div class="field sf-row"><label for="${id}">${escapeHtml(d.label)}${req}</label>${input}${d.hint ? `<div class="help">${escapeHtml(d.hint)}</div>` : ''}</div>`;
+      const tc = ['title', 'container', 'shortTitle'].includes(k) && ['book', 'chapter', 'journal', 'thesis', 'reference', 'website', 'newspaper', 'image'].includes(state.type)
+        ? `<button type="button" class="link tc" data-tc="${k}" title="Capitalise as Chicago title case">Title case</button>` : '';
+      return `<div class="field sf-row"><label for="${id}">${escapeHtml(d.label)}${req} ${tc}</label>${input}${d.hint ? `<div class="help">${escapeHtml(d.hint)}</div>` : ''}</div>`;
     }).join('');
+    for (const b of box.querySelectorAll('[data-tc]')) b.addEventListener('click', (e) => {
+      e.preventDefault();
+      const k = b.dataset.tc;
+      const el = box.querySelector(`[data-k="${k}"]`);
+      el.value = titleCase(el.value); state.fields[k] = el.value; update();
+    });
     for (const el of box.querySelectorAll('[data-k]')) {
       el.addEventListener('input', () => { state.fields[el.dataset.k] = el.value; update(); });
       el.addEventListener('change', () => { state.fields[el.dataset.k] = el.value; update(); });

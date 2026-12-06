@@ -1,7 +1,7 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.2.0: Stage 1 (writing and safety) + Stage 2 (sources in Chicago 18th style).**
+**Version 0.2.1: Stage 1 (writing and safety) + Stage 2 (sources in Chicago 18th style).**
 
 ### Writing and safety (Stage 1)
 - Chapters in a binder you can drag to reorder; numbers update by themselves
@@ -32,14 +32,14 @@ Your book is **not** stored in this repository. It lives in the folder you choos
 ### 1. Put the code on GitHub
 1. On GitHub, click **New repository**. Name it `scribiq`. Private is fine. Don't add a README. Click **Create repository**.
 2. On the new page, click **uploading an existing file**.
-3. Unzip `Scribiq-v0.2.0.zip` on your PC and open the `scribiq` folder inside it.
+3. Unzip `Scribiq-v0.2.1.zip` on your PC and open the `scribiq` folder inside it.
 4. Select **everything** in that folder (Ctrl+A), including the `.github` folder, and drag it onto the GitHub page.
 5. Wait until every file is listed, then click **Commit changes**.
 
 ### 2. Let GitHub build the installer
 1. Click the **Actions** tab. A run called **Build Scribiq for Windows** starts by itself.
 2. The first build takes about 15–20 minutes. A green tick means it worked.
-3. Go back to the repository's main page. On the right, under **Releases**, click **Scribiq v0.2.0**.
+3. Go back to the repository's main page. On the right, under **Releases**, click the newest **Scribiq** release.
 
 ### 3. Install
 1. Download the file ending in **`_x64-setup.exe`**.
