@@ -1,4 +1,4 @@
-// Scribiq - Stages 1-5 (whole-book voice check and finished export added): writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
+// Scribiq - Stages 1-6 (family tree from webtrees added): writing and safety; sources in Chicago 18th style; evidence, transcriptions and quote checks.
 
 import { fsx, inApp } from './fsapi.js';
 import { Book } from './book.js';
@@ -18,9 +18,11 @@ import { checkQuotes, inferences } from './cite/quotes.js';
 import { loadVoice, saveVoice } from './voice/voice.js';
 import { createVoiceView } from './ui/voice-view.js';
 import { openPass } from './ui/pass-review.js';
+import { createFamilyView } from './ui/family-view.js';
+import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.1';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -141,6 +143,7 @@ async function renderInspector() {
       <select id="i-status">${['Draft', 'Revised', 'Final'].map((s) => `<option ${ch.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
     <div><p class="cap">Checks</p><div id="i-link"></div><div id="i-issues">${issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>'}</div></div>
     <div id="i-voice"></div>
+    <div id="i-people"></div>
     <div id="i-quotes"></div>
     <div class="field"><label for="i-syn">Synopsis</label><textarea id="i-syn" rows="3" placeholder="A line or two on what this chapter covers">${escapeHtml(ch.synopsis || '')}</textarea></div>
     <div class="field"><label for="i-res">Research notes (private, never exported)</label><textarea id="i-res" rows="5" placeholder="Leads, questions, things to check">${escapeHtml(ch.research || '')}</textarea></div>
@@ -156,6 +159,7 @@ async function renderInspector() {
   const touch = () => { app.book.touch(ch.id); scheduleSave(); };
   drawLinkButton();
   drawVoiceBox();
+  drawPeopleBox();
   drawQuoteCheck();
   $('#i-status').addEventListener('change', (e) => { ch.status = e.target.value; touch(); });
   $('#i-syn').addEventListener('input', (e) => { ch.synopsis = e.target.value; touch(); });
@@ -246,6 +250,23 @@ function drawQuoteCheck() {
   for (const b of box.querySelectorAll('[data-i]')) b.addEventListener('click', () => findInText(infs[+b.dataset.i].text));
 }
 
+// People from the family tree named in this chapter.
+function drawPeopleBox() {
+  const box = $('#i-people');
+  const ch = app.book && app.book.chapter(app.currentId);
+  if (!box || !ch) return;
+  const tree = app.family && app.family.tree;
+  if (!tree) { box.innerHTML = ''; return; }
+  const seen = new Map();
+  for (const m of tree.mentions(htmlToText(ch.html || ''))) {
+    const p = m.ids.length === 1 ? tree.person(m.ids[0]) : tree.findPerson(m.text);
+    if (p) seen.set(p.id, (seen.get(p.id) || 0) + 1);
+  }
+  const list = [...seen.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  box.innerHTML = `<p class="cap">People in this chapter</p>${list.length ? list.map(([id, n]) => `<a href="#" class="ppl" data-pid="${escapeHtml(id)}">${escapeHtml(tree.name(tree.person(id)))}<span>${escapeHtml(tree.lifespan(tree.person(id)))}</span></a>`).join('') : '<p class="help">No one from your tree is named in full yet.</p>'}`;
+  for (const a of box.querySelectorAll('[data-pid]')) a.addEventListener('click', (e) => { e.preventDefault(); showView('family'); familyView.showPerson(a.dataset.pid); });
+}
+
 function drawVoiceBox() {
   const box = $('#i-voice');
   const ch = app.book && app.book.chapter(app.currentId);
@@ -290,18 +311,23 @@ const viewCtx = {
 };
 
 let voiceView = null;
+let familyView = null;
 let currentView = 'write';
+const openAt = (chId, text) => { showView('write'); openChapter(chId); if (text) setTimeout(() => findInText(text), 150); };
 function showView(v) {
   currentView = v;
   const other = v !== 'write';
   $('#sources-view').classList.toggle('hidden', v !== 'sources');
   $('#voice-view').classList.toggle('hidden', v !== 'voice');
+  $('#family-view').classList.toggle('hidden', v !== 'family');
+  $('#btn-family').textContent = v === 'family' ? 'Back to writing' : 'Family';
   for (const id of ['#binder', '#centre', '#inspector', '#split-left', '#split-right']) $(id).classList.toggle('hidden', other);
   $('#btn-sources').textContent = v === 'sources' ? 'Back to writing' : 'Sources';
   $('#btn-voice').textContent = v === 'voice' ? 'Back to writing' : 'Voice';
   $('#btn-simple').classList.toggle('hidden', other);
   if (v === 'sources') { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
-  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll(), openAt: (chId, text) => { showView('write'); openChapter(chId); if (text) setTimeout(() => findInText(text), 150); } }); voiceView.render(); }
+  if (v === 'family') { if (!familyView) familyView = createFamilyView({ book: () => app.book, voice: () => app.voice, family: () => app.family, setFamily: (f) => { app.family = f; }, root: $('#family-view'), openAt, showSource: (id) => { showView('sources'); sourcesView.select(id); } }); familyView.render(); }
+  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll(), openAt }); voiceView.render(); }
 }
 const inSources = () => currentView === 'sources';
 
@@ -574,7 +600,7 @@ async function startExport() {
       const path = app.book.p('exports', `${title} for PDF ${stamp()}.html`);
       await fsx.writeText(path, html);
       await fsx.openPath(path);
-      modal({ title: 'Opening in your web browser', body: `<p>The finished book has opened in your web browser, with the print window.</p><ol class="steps"><li>For <b>Destination</b> (or Printer), choose <b>Save as PDF</b>.</li><li>Under <b>More settings</b>, set <b>Margins</b> to <b>Default</b> and untick <b>Headers and footers</b>.</li><li>Press <b>Save</b>, and save the PDF in your book's exports folder.</li></ol><p class="help">If nothing opened, the page is saved in the exports folder as “${escapeHtml(baseName(path))}”; double-click it.</p>`, buttons: [{ label: 'Show the file', action: () => { fsx.reveal(path); } }, { label: 'OK', kind: 'primary', value: true }] });
+      await modal({ title: 'Opening in your web browser', body: `<p>The finished book has opened in your web browser, with the print window.</p><ol class="steps"><li>For <b>Destination</b> (or Printer), choose <b>Save as PDF</b>.</li><li>Under <b>More settings</b>, set <b>Margins</b> to <b>Default</b> and untick <b>Headers and footers</b>.</li><li>Press <b>Save</b>, and save the PDF in your book's exports folder.</li></ol><p class="help">If nothing opened, double-click this file:</p><p class="savedpath">${escapeHtml(path)}</p>`, buttons: [{ label: 'Show in folder', left: true, action: () => { fsx.reveal(path); return false; } }, { label: 'Open it again', action: () => { fsx.openPath(path); return false; } }, { label: 'Done', kind: 'primary', value: true }] });
     } catch (e) { modal({ title: 'Export failed', body: `<p>${escapeHtml(String(e))}</p>` }); }
     return;
   }
@@ -586,12 +612,24 @@ async function startExport() {
     const path = app.book.p('exports', name);
     await fsx.writeBytes(path, data);
     busy(null);
-    toast(`Saved ${name}`, false, 6000);
-    fsx.reveal(path);
+    await savedFileDialog('Word file saved', path, 'Open in Word');
   } catch (e) {
     busy(null);
     modal({ title: 'Export failed', body: `<p>${escapeHtml(String(e))}</p>` });
   }
+}
+
+// Where an exported file went, with buttons to open it or show it in File Explorer.
+async function savedFileDialog(title, path, openLabel) {
+  await modal({
+    title,
+    body: `<p>Saved in your book's <b>exports</b> folder:</p><p class="savedpath">${escapeHtml(path)}</p><p class="help">Everything you export is kept there, inside your book folder (${escapeHtml(app.book.dir)}).</p>`,
+    buttons: [
+      { label: 'Show in folder', left: true, action: () => { fsx.reveal(path); return false; } },
+      { label: 'Copy the location', action: async () => { try { await navigator.clipboard.writeText(path); toast('Location copied.'); } catch (e) { /* ignore */ } return false; } },
+      { label: openLabel, kind: 'primary', action: () => { fsx.openPath(path); } },
+    ],
+  });
 }
 
 // ---------------------------------------------------------------- backups & settings
@@ -726,7 +764,9 @@ async function openBookAt(dir) {
     app.book = book;
     sourcesView = null;
     voiceView = null;
+    familyView = null;
     app.voice = await loadVoice(book);
+    app.family = await loadFamily(book);
     showView('write');
     app.backups = new Backups(book);
     localStorage.setItem('scribiq.lastBook', dir);
@@ -880,6 +920,7 @@ function wire() {
   $('#btn-trash').addEventListener('click', openTrash);
   $('#btn-sources').addEventListener('click', () => showView(currentView === 'sources' ? 'write' : 'sources'));
   $('#btn-voice').addEventListener('click', () => showView(currentView === 'voice' ? 'write' : 'voice'));
+  $('#btn-family').addEventListener('click', () => showView(currentView === 'family' ? 'write' : 'family'));
   const toggleSimple = () => { document.body.classList.toggle('simple'); localStorage.setItem('scribiq.simple', document.body.classList.contains('simple') ? '1' : '0'); };
   $('#btn-simple').addEventListener('click', toggleSimple);
   $('#btn-snapshot').addEventListener('click', async () => {

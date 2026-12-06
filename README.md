@@ -3,6 +3,17 @@
 A Windows 11 writing app for a family history book.
 **Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
 
+### Fixed in 0.6.1
+- **Show in folder** now opens File Explorer at the exported file. Before, a book title with spaces sent Explorer to Documents instead.
+- After an export, a box shows exactly where the file was saved, with **Open in Word**, **Show in folder** and **Copy the location**.
+
+### New in 0.6.0 (Stage 6: family tree)
+- **Family** (top bar): import the GEDCOM exported from webtrees. Scribiq keeps a copy in the book folder (family/tree.ged) and never changes your tree. **Update from webtrees** reads a new export; what you've ticked off is kept.
+- **Missing from your tree:** your research checked against webtrees. Every birth, baptism, marriage, death, burial, census, probate and voyage record in your sources, and every dated life event in the book, is compared with the tree: people not in the tree, events not in the tree, dates that disagree, fuller dates or places to add, and sources not attached. **Copy for webtrees** gives the person, fact, date in webtrees form (23 JUN 1869), place and the citation. Tick each off when done.
+- **Date checks:** book against tree, chapter against chapter, ages in the text, impossible dates in the tree, and places written more than one way.
+- **People**, **Places** and **Timeline** (the main person and close family, with the chapter covering each year). **People in this chapter** in the chapter panel.
+- **Undo and Redo** buttons in the toolbar. Ctrl+Z and Ctrl+Y now undo everything in the chapter, including notes, scene breaks, editorial notes and inference marks.
+
 ### New in 0.5.0 (Stage 5: the whole book)
 - **Voice › Whole book** tab: the voice meter for every chapter (sentence length, long sentences, passive verbs, avoided phrases, US spelling, unhedged inference, paragraphs Claude revised that you haven't checked, which voice guide each chapter was revised under). Amber marks figures well above the book's typical figure. Click a chapter to see the sentences, with **Find**.
 - **How John is named** across the book (from the style sheet row “Naming John Ellis Stewart”), and **phrases repeated** across chapters.
@@ -110,4 +121,4 @@ In Zotero select the items (or a collection), right-click › **Export Items…*
 Backups are ordinary folders named `Scribiq backup <date> <title>` in your backup folder. The newest 5 are always kept.
 
 ## Coming next
-- **Stage 6:** people, places and timeline from your GEDCOM
+All six planned stages are built. Further ideas are added as they come up.

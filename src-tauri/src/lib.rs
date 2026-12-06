@@ -251,7 +251,9 @@ fn copy_into(src: String, dir: String) -> Result<String, String> {
 fn open_path(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("explorer").arg(&path).spawn().map_err(|e| err("Could not open the file", e))?;
+        use std::os::windows::process::CommandExt;
+        let clean = path.replace('/', "\\");
+        std::process::Command::new("explorer").raw_arg(format!("\"{}\"", clean)).spawn().map_err(|e| err("Could not open the file", e))?;
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -265,12 +267,16 @@ fn open_path(path: String) -> Result<(), String> {
 fn reveal(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        let p = Path::new(&path);
+        use std::os::windows::process::CommandExt;
+        // Explorer needs /select,"C:\path with spaces\file" written exactly like this;
+        // the usual argument quoting ("/select,C:\...") sends it to Documents instead.
+        let clean = path.replace('/', "\\");
+        let p = Path::new(&clean);
         let mut cmd = std::process::Command::new("explorer");
         if p.is_file() {
-            cmd.arg(format!("/select,{}", path));
+            cmd.raw_arg(format!("/select,\"{}\"", clean));
         } else {
-            cmd.arg(&path);
+            cmd.raw_arg(format!("\"{}\"", clean));
         }
         cmd.spawn().map_err(|e| err("Could not open File Explorer", e))?;
     }

@@ -99,7 +99,7 @@ export function createVoiceView(ctx) {
     });
     $('#vv-pack', root).addEventListener('click', async () => {
       await save.flush();
-      try { const dir = await exportProjectPack(ctx.book(), v); toast('Project pack saved. Opening the folder…'); fsx.reveal(dir); }
+      try { const dir = await exportProjectPack(ctx.book(), v); await modal({ title: 'Claude project pack saved', body: `<p>Three files are in this folder:</p><p class="savedpath">${escapeHtml(dir)}</p>`, buttons: [{ label: 'Done', value: true }, { label: 'Open the folder', kind: 'primary', action: () => { fsx.reveal(dir); } }] }); }
       catch (e) { toast(`Could not export: ${e}`, true); }
     });
   }

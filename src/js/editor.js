@@ -140,9 +140,22 @@ export class ChapterEditor {
     this.body.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); this.addNote(); }
       if (e.ctrlKey && e.altKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); this.command('inference'); }
+      const k = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && k === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && !e.altKey && k === 'y') { e.preventDefault(); this.redo(); }
     });
+    this.body.addEventListener('beforeinput', (e) => {
+      if (e.inputType === 'historyUndo') { e.preventDefault(); this.undo(); }
+      else if (e.inputType === 'historyRedo') { e.preventDefault(); this.redo(); }
+    });
+    // Scribiq's own undo history, so every change (typing, notes, scene breaks,
+    // editorial notes, inference marks) can be undone with Ctrl+Z.
+    this.hist = [];
+    this.hpos = -1;
+    clearTimeout(this.histTimer);
     this.renderNotes(true);
     this.renderEditorial();
+    this.recordNow();
   }
 
   first() { if (!this.firstDone) { this.firstDone = true; this.onFirstChange && this.onFirstChange(); } }
@@ -165,6 +178,69 @@ export class ChapterEditor {
     this.ch.html = this.serialize();
     this.renderNotes();
     this.onChange('body');
+    if (!this.restoring) { clearTimeout(this.histTimer); this.histTimer = setTimeout(() => this.recordNow(), 700); }
+  }
+
+  // ---------- undo / redo ----------
+  caretOffset() {
+    const s = getSelection();
+    if (!s.rangeCount || !this.body.contains(s.anchorNode)) return null;
+    const r = document.createRange();
+    r.setStart(this.body, 0);
+    r.setEnd(s.anchorNode, s.anchorOffset);
+    return r.toString().length;
+  }
+  setCaret(off) {
+    if (off == null) return;
+    const w = document.createTreeWalker(this.body, NodeFilter.SHOW_TEXT);
+    let n; let left = off;
+    while ((n = w.nextNode())) {
+      if (left <= n.nodeValue.length) { const r = document.createRange(); r.setStart(n, left); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return; }
+      left -= n.nodeValue.length;
+    }
+  }
+  recordNow() {
+    clearTimeout(this.histTimer);
+    if (!this.body) return;
+    const state = { html: this.body.innerHTML, notes: JSON.stringify(this.ch.notes || []), caret: this.caretOffset() };
+    const cur = this.hist[this.hpos];
+    if (cur && cur.html === state.html && cur.notes === state.notes) { cur.caret = state.caret; return; }
+    this.hist = this.hist.slice(0, this.hpos + 1);
+    this.hist.push(state);
+    if (this.hist.length > 300) this.hist.shift();
+    this.hpos = this.hist.length - 1;
+  }
+  applyHist(state) {
+    this.restoring = true;
+    this.body.innerHTML = state.html;
+    // Notes: keep their latest wording; bring back deleted ones; drop ones added since.
+    const then = JSON.parse(state.notes);
+    const now = new Map((this.ch.notes || []).map((n) => [n.id, n]));
+    this.ch.notes = then.map((n) => now.get(n.id) || n);
+    this.body.focus();
+    this.setCaret(state.caret);
+    this.noteSig = '';
+    this.bodyChanged();
+    this.renderNotes(true);
+    this.onNotesChanged && this.onNotesChanged();
+    clearTimeout(this.histTimer);
+    state.html = this.body.innerHTML; // as redrawn (note numbers), so redo stays available
+    state.notes = JSON.stringify(this.ch.notes || []);
+    this.restoring = false;
+  }
+  canUndo() { return this.hpos > 0 || (this.hist[this.hpos] && this.hist[this.hpos].html !== (this.body && this.body.innerHTML)); }
+  canRedo() { return this.hpos < this.hist.length - 1; }
+  undo() {
+    this.recordNow();
+    if (this.hpos <= 0) { this.onChange('message', 'Nothing more to undo in this chapter. Older copies are under Versions.'); return; }
+    this.hpos--;
+    this.applyHist(this.hist[this.hpos]);
+  }
+  redo() {
+    this.recordNow();
+    if (this.hpos >= this.hist.length - 1) return;
+    this.hpos++;
+    this.applyHist(this.hist[this.hpos]);
   }
 
   // ---------- notes ----------
@@ -285,6 +361,7 @@ export class ChapterEditor {
   }
 
   addNote() {
+    this.recordNow();
     const id = newId('n');
     this.ch.notes.push({ id, html: '' });
     if (!this.insertRef(id)) {
@@ -292,6 +369,7 @@ export class ChapterEditor {
       return 'Click in the text where the note belongs first.';
     }
     this.bodyChanged();
+    this.recordNow();
     setTimeout(() => this.editNote(id, true), 30);
     return null;
   }
@@ -302,11 +380,13 @@ export class ChapterEditor {
   }
 
   deleteNote(id, used) {
+    this.recordNow();
     this.ch.notes = this.ch.notes.filter((n) => n.id !== id);
     if (used) for (const s of this.body.querySelectorAll(`sup.nref[data-note="${attrEsc(id)}"]`)) s.remove();
     this.ch.html = this.serialize();
     this.renderNotes(true);
     this.onChange('note');
+    this.recordNow();
   }
 
   goToNote(id) {
@@ -334,6 +414,9 @@ export class ChapterEditor {
   }
 
   command(cmd) {
+    if (cmd === 'undo') return this.undo();
+    if (cmd === 'redo') return this.redo();
+    this.recordNow();
     if (!this.restoreCaret()) { this.focusStart(); }
     switch (cmd) {
       case 'bold': document.execCommand('bold'); break;
@@ -379,6 +462,7 @@ export class ChapterEditor {
       }
     }
     this.bodyChanged();
+    this.recordNow();
   }
 
   // Mark the selected words as inference (not printed), or unmark if the cursor is in one.
