@@ -5,6 +5,7 @@ name: Build Scribiq for Windows
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.zip']
   workflow_dispatch:
 
 permissions:
