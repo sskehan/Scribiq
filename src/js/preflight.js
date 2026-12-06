@@ -4,6 +4,7 @@ import { noteOrder } from './notes.js';
 import { countStatuses } from './cite/render.js';
 import { checkQuotes, inferences } from './cite/quotes.js';
 import { chapterHeading } from './exporter.js';
+import { chicagoCheck } from './cite/chicago-check.js';
 
 export function preflight(book, voice) {
   const chapters = book.order.map((id) => book.chapter(id)).filter(Boolean);
@@ -12,6 +13,7 @@ export function preflight(book, voice) {
     { key: 'empty', level: 'red', label: 'Empty notes', fix: 'Type the note or remove its number.' },
     { key: 'gone', level: 'red', label: 'Notes citing a deleted source', fix: 'Link them to another source.' },
     { key: 'quotes', level: 'red', label: 'Quotations that do not match the source transcription', fix: 'See Quote check in the chapter.' },
+    { key: 'chicago', level: 'red', label: 'Notes or source details that do not pass the Chicago 18th check', fix: 'Sources › Source check lists each one.' },
     { key: 'draft', level: 'amber', label: 'Notes not linked to a source (print as typed, not in the bibliography)', fix: 'Link notes to sources.' },
     { key: 'unused', level: 'amber', label: 'Notes not referenced in the text (left out of the book)', fix: 'Add the note number or delete the note.' },
     { key: 'inf', level: 'amber', label: 'Inference without a hedging word', fix: 'Add “probably”, “perhaps” or similar.' },
@@ -36,6 +38,11 @@ export function preflight(book, voice) {
     add('ed', (String(ch.html || '').match(/class="ednote"/g) || []).length + (ch.notesEditorial || []).length, ch);
     add('status', ch.status === 'Final' ? 0 : 1, ch);
   }
+  try {
+    const cc = chicagoCheck(book);
+    for (const n of cc.notes) if (n.rule !== 'draft' && n.rule !== 'empty') { const ch = book.chapter(n.chId); add('chicago', 1, ch); }
+    for (const x of cc.sources) if (x.items.length) { count.chicago.n += x.items.length; }
+  } catch (e) { /* the check never blocks an export */ }
   const list = rows.map((r) => ({ ...r, ...count[r.key], names: count[r.key].chapters.map((id) => { const ch = book.chapter(id); return ch.kind === 'chapter' ? `Ch ${ch.number}` : ch.title; }) }));
   return { rows: list, red: list.filter((r) => r.level === 'red' && r.n).length, amber: list.filter((r) => r.level === 'amber' && r.n).length, heading: chapterHeading };
 }

@@ -11,6 +11,7 @@ import { wouldTidy } from '../cite/tidy.js';
 import { evidencePanel, transcriptionsPanel } from './evidence.js';
 import { countStatuses } from '../cite/render.js';
 import { chapterIssues } from '../notes.js';
+import { chicagoCheck } from '../cite/chicago-check.js';
 import { chapterHeading } from '../exporter.js';
 import { renderChapterNotes } from '../cite/render.js';
 import { fsx } from '../fsapi.js';
@@ -223,6 +224,23 @@ export async function sourceCheck(ctx) {
   const chapters = book.order.map((id) => book.chapter(id));
   const use = lib.usage(chapters);
   const sec = [];
+  // Chicago 18th
+  const cc = chicagoCheck(book);
+  const noteItems = cc.notes.filter((n) => n.rule !== 'draft');
+  const draftN = cc.notes.filter((n) => n.rule === 'draft').length;
+  const srcN = cc.sources.reduce((a, x) => a + x.items.length, 0);
+  const clean = !noteItems.length && !srcN && !draftN;
+  sec.push(`<h3>Chicago 18th check ${clean ? '<span class="chip ok">every note and bibliography entry passes</span>' : `<span class="chip ${noteItems.some((n) => n.level === 'red') ? 'red' : 'amber'}">${noteItems.length + srcN} to fix</span>`}</h3>
+    <p class="help">Checked ${cc.counts.checked} notes and the ${cc.counts.sources} sources they cite. Notes linked to sources are written by Scribiq to the 18th edition; this check confirms the finished text and lists what only you can fix in a source's details.${draftN ? ` <b>${draftN} note${draftN > 1 ? 's are' : ' is'} not linked yet</b> and print exactly as typed, so ${draftN > 1 ? 'they are' : 'it is'} not guaranteed to follow Chicago.` : ''}</p>`);
+  if (noteItems.length) {
+    const byCh = new Map();
+    for (const n of noteItems) { if (!byCh.has(n.chId)) byCh.set(n.chId, []); byCh.get(n.chId).push(n); }
+    sec.push(`<details open><summary>${noteItems.length} in notes</summary>${[...byCh.entries()].map(([id, arr]) => `<div class="chk-row"><b>${escapeHtml(chapterHeading(book.chapter(id)))}</b><div>${arr.map((n) => `<div class="cc-item"><span class="chip ${n.level}">note ${n.num ?? '?'}</span> ${escapeHtml(n.text)}</div>`).join('')}</div><div class="chk-act"><button class="btn small" data-open="${id}" data-note="${arr[0].noteId}">Open</button></div></div>`).join('')}</details>`);
+  }
+  if (srcN) {
+    sec.push(`<details open><summary>${srcN} in source details</summary>${cc.sources.map((x, i) => `<div class="chk-src"><button class="link" data-src="${x.id}">${escapeHtml(sourceLabel(x.src).text)}</button>${x.items.map((it, j) => `<div class="cc-item">${escapeHtml(it.text)}${it.fix ? ` <button class="btn small" data-fix="${i}:${j}">Use this</button>` : ''}</div>`).join('')}</div>`).join('')}
+      ${cc.sources.some((x) => x.items.some((it) => it.fix)) ? '<p><button class="btn small" id="cc-fixall">Put every suggested title into title case</button></p>' : ''}</details>`);
+  }
   // notes
   const chRows = chapters.map((ch) => ({ ch, issues: chapterIssues(ch, lib) })).filter((r) => r.issues.some((i) => i.level !== 'blue'));
   const draftTotal = chapters.reduce((a, ch) => a + (ch.notes || []).filter((n) => !(n.cites && n.cites.length) && !n.commentOnly).length, 0);
@@ -248,7 +266,16 @@ export async function sourceCheck(ctx) {
   await modal({
     title: 'Source check', wide: true, body: `<div class="chk">${sec.join('')}</div>`,
     onMount: (bd, close) => {
-      for (const b of bd.querySelectorAll('[data-open]')) b.addEventListener('click', () => { close(null); ctx.openChapterAtNote(b.dataset.open, null); });
+      for (const b of bd.querySelectorAll('[data-open]')) b.addEventListener('click', () => { close(null); ctx.openChapterAtNote(b.dataset.open, b.dataset.note || null); });
+      const applyFix = async (list) => {
+        await book.snapshotSources('before title case');
+        for (const [i, j] of list) { const x = cc.sources[i]; const it = x.items[j]; const s = lib.get(x.id); s.fields[it.fix.field] = it.fix.value; s.updatedAt = new Date().toISOString(); }
+        lib.dirty = true; await book.saveSources();
+        close(null); toast(`${list.length} title${list.length === 1 ? '' : 's'} changed to title case. The library's earlier version is in Versions.`); ctx.refresh();
+      };
+      for (const b of bd.querySelectorAll('[data-fix]')) b.addEventListener('click', () => applyFix([b.dataset.fix.split(':').map(Number)]));
+      const fa = bd.querySelector('#cc-fixall');
+      if (fa) fa.addEventListener('click', () => applyFix(cc.sources.flatMap((x, i) => x.items.map((it, j) => (it.fix ? [i, j] : null)).filter(Boolean))));
       for (const b of bd.querySelectorAll('[data-link]')) b.addEventListener('click', () => { close(null); ctx.openConvert(b.dataset.link); });
       for (const b of bd.querySelectorAll('[data-src]')) b.addEventListener('click', () => { close(null); ctx.showSource(b.dataset.src); });
       const tb = bd.querySelector('#chk-tidy');

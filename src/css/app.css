@@ -459,3 +459,4 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .bk-row > div { flex: 1; min-width: 0; } .bk-row .help { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-row.cur { background: #F2F5F9; border-color: #C9D6E8; }
 .bk-btn { width: 100%; text-align: left; font: inherit; cursor: pointer; } .bk-btn:hover { border-color: #1F3A5F; }
+.cc-item { padding: 3px 0; font-size: 13.5px; line-height: 1.45; } .cc-item .chip { margin: 0 6px 0 0; }

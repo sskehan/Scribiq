@@ -3,6 +3,12 @@
 A Windows 11 writing app for a family history book.
 **Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
 
+### New in 0.6.3 (Chicago 18th audit)
+- Notes and bibliography checked rule by rule against the 18th edition and corrected: title case (prepositions of five or more letters capitalised; hyphenated words), italic terms stay italic inside italic titles, journal dates by year, no page range for chapters in the bibliography, access dates only when a source has no date, and placed before the URL, web pages listed under the site's owner, no initial "The" in newspaper names, page ranges with an en dash and Chicago's abbreviation (172–73, 1103–4), no "p." before page numbers in published works, curly quotation marks, single quotation marks inside quoted titles, commas inside nested quotation marks, Chicago ellipses, editions as "2nd ed.", recipients' surnames in short notes for letters, census notes as "1851 census of England", and short titles that end at a natural break.
+- Short notes for certificates, registers, census and probate records are built the same way every time (Settings can switch back to your own short titles).
+- **Chicago 18th check** at the top of Sources › Source check: every note and bibliography entry in the book is checked, with one-click title case fixes. It is also in the export's Before you publish list.
+- tests/ holds the checks against Chicago's own examples (42 pass) and page-range rules.
+
 ### New in 0.6.2
 - **Several books:** click the book title at the top left (or **Settings › Switch book…**) to open another book or start a new one. Scribiq saves and backs up the open book first. The welcome screen lists recent books.
 

@@ -22,7 +22,7 @@ import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.6.2';
+const VERSION = '0.6.3';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -667,6 +667,8 @@ async function openSettings() {
     <label class="opt"><input type="checkbox" id="c-place" ${s.cite.includePlace ? 'checked' : ''}> Include place of publication, e.g. (Tiverton: Devon Books, 1993). Optional in the 18th edition.</label>
     <label class="opt"><input type="checkbox" id="c-news" ${s.cite.bibNewspapers ? 'checked' : ''}> List newspaper articles in the bibliography (Chicago usually leaves them out)</label>
     <label class="opt"><input type="checkbox" id="c-groups" ${s.cite.bibGroups ? 'checked' : ''}> Split the bibliography into archival and published sources</label>
+    <label class="opt"><input type="checkbox" id="c-access" ${s.cite.accessDates === 'always' ? 'checked' : ''}> Always print access dates for online sources (Chicago 18th prints them only when a source has no date)</label>
+    <label class="opt"><input type="checkbox" id="c-recshort" ${s.cite.recordShort === 'own' ? 'checked' : ''}> Use my own short titles for certificates, registers, census and probate records (otherwise Scribiq builds them the same way every time)</label>
     <p class="cap" style="margin-top:18px">House style for sources</p>
     <div class="field"><label for="h-rules">Always write these names the same way. One per line: <i>as written</i> =&gt; <i>use instead</i></label>
       <textarea id="h-rules" rows="3" placeholder="General Register Office (GRO) => General Register Office (England and Wales)">${escapeHtml((s.house && s.house.replacements || []).map((r) => `${r.find} => ${r.replace}`).join('\n'))}</textarea></div>
@@ -697,7 +699,7 @@ async function openSettings() {
     pending.backupEveryMins = +$('#s-every', bd).value;
     pending.keepDays = +$('#s-keep', bd).value;
     pending.house = { replacements: $('#h-rules', bd).value.split('\n').map((l) => l.split('=>')).filter((p) => p.length === 2 && p[0].trim() && p[1].trim()).map((p) => ({ find: p[0].trim(), replace: p[1].trim() })) };
-    pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNewspapers: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked };
+    pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNewspapers: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked, accessDates: $('#c-access', bd).checked ? 'always' : 'needed', recordShort: $('#c-recshort', bd).checked ? 'own' : 'auto' };
     app.book.meta.settings = pending;
     await app.book.saveMeta();
     $('#booktitle').innerHTML = `${escapeHtml(app.book.meta.title)} <span class="caret">▾</span>`;

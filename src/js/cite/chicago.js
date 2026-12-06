@@ -24,21 +24,55 @@ export const DEFAULT_CITE_SETTINGS = {
   bibNewspapers: false,
   bibReference: false,
   bibGroups: false,
+  accessDates: 'needed', // 'needed': only when a source has no date (CMOS 13.15); 'always'
+  recordShort: 'auto',   // 'auto': short notes for records built the same way every time; 'own': use typed short titles
 };
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// Typographer's quotes, apostrophes and Chicago ellipses (CMOS 6.9, 12.59).
+export function typo(s) {
+  return String(s ?? '')
+    .replace(/(^|[\s(\[{—–-])"/g, '$1“').replace(/"/g, '”')
+    .replace(/(^|[\s(\[{—–-])'/g, '$1‘').replace(/'/g, '’')
+    .replace(/(\S)\s+-{1,2}\s+(?=\S)/g, '$1—')
+    .replace(/\s*(?:\.\s?\.\s?\.|…)\s*/g, (m, off, str) => (off + m.length >= str.length ? '\u00a0.\u00a0.\u00a0.' : ' .\u00a0.\u00a0. '));
+}
 // *word* in a field = italics (e.g. a ship's name inside an article title)
-export function rich(s) { return esc(String(s ?? '').trim()).replace(/\*([^*]+)\*/g, '<em>$1</em>'); }
+export function rich(s) { return esc(typo(String(s ?? '').replace(/\*\s*\*/g, '').replace(/\s+([,.;:])(?=\s|$)/g, '$1').trim().replace(/\s*[,;:]+$/, ''))).replace(/\*([^*]+)\*/g, '<em>$1</em>'); }
+// Italic title. A ship's name or other italic term inside stays italic (CMOS 18, 8.175).
 function it(s) {
   if (!String(s ?? '').trim()) return '';
-  // italics inside an italic title switch back to roman
-  return `<em>${rich(s).replace(/<em>(.*?)<\/em>/g, '</em>$1<em>')}</em>`.replace(/<em><\/em>/g, '');
+  return `<em>${rich(s).replace(/<\/?em>/g, '')}</em>`;
 }
 const plainEnd = (s) => String(s).replace(/(<\/?em>)+$/g, '');
+// Quoted title; quotation marks inside it become single (CMOS 6.11).
 function q(s) {
   if (!String(s ?? '').trim()) return '';
-  return `“${rich(s)}”`;
+  return `“${rich(s).replace(/“/g, '‘').replace(/”/g, '’')}”`;
+}
+
+// Page numbers and other locators: en dash in ranges, Chicago's abbreviated second number
+// (CMOS 9.64), and no "p."/"pp." before page numbers in published works (CMOS 14.53).
+export function abbrevRange(a, b) {
+  const A = +a; const B = +b;
+  if (!(B > A) || /^0/.test(a) || /^0/.test(b)) return `${a}–${b}`;
+  if (A < 100 || A % 100 === 0) return `${a}–${b}`;
+  const sa = String(A).padStart(String(B).length, '0'); const sb = String(B);
+  let k = sb.length;
+  while (k > 1 && sa.slice(0, sb.length - (k - 1)) === sb.slice(0, sb.length - (k - 1))) k--;
+  if (A % 100 >= 10) k = Math.max(k, 2);
+  let tail = sb.slice(sb.length - k);
+  if (A % 100 < 10) tail = tail.replace(/^0+(?=\d)/, '');
+  if (tail.length < sb.length && +tail % 100 === 0) tail = sb; // 1496–1500, not 1496–500
+  return `${a}–${tail}`;
+}
+export function locatorText(loc, published = true) {
+  let s = String(loc ?? '').trim();
+  if (!s) return '';
+  if (published) s = s.replace(/^pp?\.\s*(?=\d)/i, '');
+  s = s.replace(/\b(\d+)\s*[-–—]\s*(\d+)\b/g, (m, a, b) => abbrevRange(a, b));
+  return s;
 }
 
 // Join with commas, respecting Chicago punctuation around quotes, ?/! and parentheses.
@@ -48,7 +82,9 @@ export function J(...parts) {
   for (const p of ps) {
     if (!out) { out = p; continue; }
     if (p.startsWith('(')) { out += ' ' + p; continue; }
-    if (/”$/.test(out)) {
+    if (/’”$/.test(out)) {
+      out = /[,?!;:.]’”$/.test(out) ? `${out} ${p}` : `${out.replace(/’”$/, ',’”')} ${p}`; // “‘Title,’”
+    } else if (/”$/.test(out)) {
       if (/[,?!;:]”$/.test(out)) out = `${out} ${p}`;
       else if (/\.”$/.test(out)) out = `${out.replace(/\.”$/, '.,”')} ${p}`; // abbreviation: St.,”
       else out = `${out.replace(/”$/, ',”')} ${p}`;
@@ -60,10 +96,11 @@ export function J(...parts) {
 
 // End a note or bibliography sentence with a full stop, inside a closing quote.
 export function end(s) {
-  s = String(s ?? '').trim();
+  s = String(s ?? '').replace(/(?:\s|&nbsp;|\u00a0|<br\s*\/?>)+$/g, '').trim();
   if (!s) return '';
-  const bare = plainEnd(s);
-  if (/[.?!]$/.test(bare) || /[.?!]”$/.test(bare)) return s;
+  const bare = String(s).replace(/<[^>]+>/g, '').replace(/(?:\s|&nbsp;|\u00a0)+$/g, '');
+  if (/[.?!][’”)\]]*$/.test(bare) && !/\([^)]*$/.test(bare)) return s;
+  if (/’”$/.test(s)) return s.replace(/’”$/, '.’”');
   if (/”$/.test(s)) return s.replace(/”$/, '.”');
   return s + '.';
 }
@@ -84,9 +121,9 @@ export function parseNames(text) {
       return { literal: l };
     });
 }
-const nNote = (n) => esc(n.literal ?? `${n.given} ${n.family}`.trim());
-const nInv = (n) => esc(n.literal ?? (n.given ? `${n.family}, ${n.given}` : n.family));
-const nFam = (n) => esc(n.literal ?? n.family);
+const nNote = (n) => esc(typo(n.literal ?? `${n.given} ${n.family}`.trim()));
+const nInv = (n) => esc(typo(n.literal ?? (n.given ? `${n.family}, ${n.given}` : n.family)));
+const nFam = (n) => esc(typo(n.literal ?? n.family));
 
 export function namesNote(list) {
   if (!list.length) return '';
@@ -151,18 +188,65 @@ export function yearOf(s) {
 }
 
 // ---------------- short titles ----------------
-const SMALL = new Set(['a', 'an', 'the', 'of', 'and', 'in', 'on', 'for', 'to', 'at', 'by', 'with', 'from']);
+const SMALL = new Set(['a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'for', 'to', 'at', 'by', 'with', 'from', 'as', 'into', 'upon', 'like', 'its', 'his', 'her', 'their']);
+// Short title (CMOS 13.32): the key words of the main title, no more than four, without an
+// initial article, and never cut in the middle of a phrase. "Livy and the Pax Deum" -> "Livy";
+// "King Lear and Its Folktale Analogues" -> "King Lear"; "A Curious Mind: The Secret…" -> "Curious Mind".
 export function autoShortTitle(title) {
   let t = String(title ?? '').trim().replace(/\*([^*]+)\*/g, '$1');
-  t = t.split(/[:?!]\s/)[0];
+  t = t.split(/(?<=[:?!])\s|\s[—–-]{1,2}\s|—|,\s/)[0].replace(/[:?!]$/, '');
   t = t.replace(/^(A|An|The)\s+/i, '');
   const words = t.split(/\s+/).filter(Boolean);
-  if (words.length <= 4) return t.replace(/[,;]$/, '');
-  let out = words.slice(0, 4);
-  while (out.length > 1 && SMALL.has(out[out.length - 1].toLowerCase().replace(/[^a-z]/g, ''))) out.pop();
-  return out.join(' ').replace(/[,;]$/, '');
+  const bare = (w) => w.toLowerCase().replace(/[^a-z']/g, '');
+  let out;
+  if (words.length <= 4) out = words;
+  else {
+    // the longest run of up to four words that ends where a small word (and, of, the …) follows
+    let best = 1;
+    for (let n = 1; n <= 4; n++) if (!SMALL.has(bare(words[n - 1])) && SMALL.has(bare(words[n] || ''))) best = n;
+    out = words.slice(0, best);
+  }
+  let res = out.join(' ').replace(/[,;.]$/, '');
+  // keep quotation marks balanced
+  const open = (res.match(/[‘“"']/g) || []).length; const close = (res.match(/[’”]/g) || []).length;
+  if (/^[‘'"“]/.test(res) && open > close) res += /^[“"]/.test(res) ? '”' : '’';
+  return res;
 }
-function shortOf(f) { return f.shortTitle && f.shortTitle.trim() ? f.shortTitle.trim() : autoShortTitle(f.title || f.description || ''); }
+const PUBLISHED = new Set(['book', 'chapter', 'journal', 'newspaper', 'website', 'reference', 'thesis']);
+const ORD = (n) => { const v = n % 100; return n + (v >= 11 && v <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th')); };
+// "2" or "2nd" or "Second edition" -> "2nd ed."; "rev." stays as typed
+function editionText(e) {
+  const t = String(e ?? '').trim();
+  if (!t) return '';
+  const words = { second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+  let m = /^(\d+)(?:st|nd|rd|th)?(?:\s*(?:ed\.?|edition))?$/i.exec(t);
+  if (m) return `${ORD(+m[1])} ed.`;
+  m = /^(second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+(?:ed\.?|edition))?$/i.exec(t);
+  if (m) return `${ORD(words[m[1].toLowerCase()])} ed.`;
+  return rich(t.replace(/\s*edition$/i, ' ed.').replace(/\bed$/, 'ed.')) + (/ed\.$|edition$/i.test(t.replace(/\s*edition$/i, ' ed.')) ? '' : ' ed.');
+}
+// Short form of a record, built the same way for every record (CMOS 13.32: short forms must be consistent).
+function recordKind(f, type) {
+  const rt = String(f.recordType || '').toLowerCase();
+  const ev = /birth/.test(rt) ? 'Birth' : /baptism|christening/.test(rt) ? 'Baptism' : /marriage|banns/.test(rt) ? 'Marriage' : /burial|interment/.test(rt) ? 'Burial' : /death/.test(rt) ? 'Death' : '';
+  if (type === 'vital' && ev) {
+    if (/marine/.test(rt)) return `Marine register of ${ev.toLowerCase()}s`;
+    if (/index/.test(rt)) return `${ev} index`;
+    if (/certificate|certified|copy/.test(rt)) return `${ev} certificate`;
+    if (/register|entry/.test(rt)) return `${ev} register entry`;
+    return `${ev} record`;
+  }
+  if (type === 'parish' && ev) return `${ev} register entry`;
+  return cap(rt) || '';
+}
+// A typed short title is used as given, less an initial article (CMOS 13.32).
+function shortOf(f) { return f.shortTitle && f.shortTitle.trim() ? f.shortTitle.trim().replace(/^(A|An|The)\s+(?=\S)/, '') : autoShortTitle(f.title || f.description || ''); }
+// Generic words that open a field are lower case inside a note: "digital copy held by …",
+// "personal collection of …", "at sea" (CMOS 8.1: common nouns are not capitalised).
+const GENERIC = /^(Personal|Private|Digital|Copy|Copies|Held|Letter|Unpublished|Original|Photocopy|Typescript|Manuscript|Transcript|Transcription|Image|Images|At|In|On|Entry|Folio|Page|Certified|Extract|Abstract|Microfilm|Scan|Scanned|Family)\b/;
+const mid = (html) => String(html || '').replace(/^(Personal|Private|Family) Collection\b/, (w) => w.toLowerCase()).replace(GENERIC, (w) => w.toLowerCase());
+// An initial "The" is dropped from English-language newspaper names (CMOS 14.192).
+const paper = (s) => String(s || '').replace(/^The\s+(?=\S)/, '');
 
 // ---------------- the formatter ----------------
 // kind: 'full' | 'short' ; returns HTML (with <em>) without the final full stop.
@@ -174,14 +258,17 @@ export function citeSource(src, kind, locator = '', opts = {}) {
   const authors = parseNames(f.authors);
   const editors = parseNames(f.editors);
   const role = f.edRole || 'ed';
-  const loc = locator ? rich(locator) : '';
+  const loc = locator ? rich(locatorText(locator, PUBLISHED.has(src.type))) : '';
+  const pages = f.pages ? rich(locatorText(f.pages, true)) : '';
   const year = yearOf(f.date);
   const pubFacts = (yr = year) => {
     const pub = J(T('publisher'), yr);
     return o.includePlace && f.place ? `${T('place')}: ${pub}` : pub;
   };
   const online = () => [f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : '', !f.doi && f.url ? esc(f.url) : ''];
-  const accessed = () => (f.accessed ? `accessed ${D('accessed')}` : '');
+  // Access dates only for sources with no date of their own (CMOS 13.15), unless set to always.
+  const accessed = () => (f.accessed && (o.accessDates === 'always' || (!f.date && !f.modified)) ? `accessed ${D('accessed')}` : '');
+  const autoShort = o.recordShort !== 'own';
   const short = kind === 'short';
 
   switch (src.type) {
@@ -190,32 +277,32 @@ export function citeSource(src, kind, locator = '', opts = {}) {
       if (short) return J(authors.length ? namesShort(authors) : namesShort(editors), it(shortOf(f)), loc);
       return J(lead, it(f.title),
         authors.length && editors.length ? `${roleShort(role, 1)} ${namesAll(editors)}` : '',
-        f.edition ? `${rich(f.edition)}${/ed\.?$/i.test(f.edition) ? '' : ' ed.'}` : '',
+        editionText(f.edition),
         f.volume ? `vol. ${T('volume')}` : '',
         pubFacts() ? `(${pubFacts()})` : '',
-        loc, T('extra'), online(), accessed());
+        loc, T('extra'), accessed(), online());
     }
     case 'chapter': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
       return J(namesNote(authors), q(f.title), `in ${it(f.container)}`,
         editors.length ? `${roleShort(role, 1)} ${namesAll(editors)}` : '',
-        pubFacts() ? `(${pubFacts()})` : '', loc || T('pages'), T('extra'), online());
+        pubFacts() ? `(${pubFacts()})` : '', loc, T('extra'), accessed(), online());
     }
     case 'journal': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
       let tail = it(f.container);
       if (f.volume) tail += ` ${T('volume')}`;
       if (f.issue) tail += `${f.volume ? ',' : ''} no. ${T('issue')}`;
-      if (f.date) tail += ` (${D('date')})`;
-      const pg = loc || T('pages');
-      if (pg) tail += `: ${pg}`;
-      return J(namesNote(authors), q(f.title), tail, T('extra'), online(), f.doi ? '' : accessed());
+      if (f.date) tail += ` (${parseDate(f.date) ? year : rich(f.date)})`;
+      if (loc) tail += `: ${loc}`;
+      return J(namesNote(authors), q(f.title), tail, T('extra'), f.doi ? '' : accessed(), online());
     }
     case 'newspaper': {
+      const extraNews = f.extra ? rich(locatorText(f.extra, true)) : '';
       if (short) {
-        return f.title ? J(namesShort(authors), q(shortOf(f)), loc) : J(it(f.container), D('date'), loc);
+        return f.title ? J(namesShort(authors), q(shortOf(f)), loc) : J(it(paper(f.container)), D('date'), loc);
       }
-      return J(namesNote(authors), q(f.title), it(f.container) + (f.place ? ` (${T('place')})` : ''), D('date'), loc, T('extra'), online(), accessed());
+      return J(namesNote(authors), q(f.title), it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''), D('date'), loc || extraNews, loc ? extraNews : '', accessed(), online());
     }
     case 'website': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
@@ -225,13 +312,13 @@ export function citeSource(src, kind, locator = '', opts = {}) {
     case 'reference': {
       if (!authors.length) {
         if (short) return J(it(f.container), `s.v. ${q(f.title)}`);
-        return J(it(f.container), f.edition ? `${rich(f.edition)} ed.` : '', `s.v. ${q(f.title)}`,
+        return J(it(f.container), editionText(f.edition), `s.v. ${q(f.title)}`,
           f.modified ? `last modified ${D('modified')}` : '', accessed(), online());
       }
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
       return J(namesNote(authors), q(f.title), `in ${it(f.container)}`,
         editors.length ? `${roleShort(role, 1)} ${namesAll(editors)}` : '',
-        pubFacts() ? `(${pubFacts()})` : '', loc, online(), accessed());
+        pubFacts() ? `(${pubFacts()})` : '', loc, accessed(), online());
     }
     case 'thesis': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
@@ -239,38 +326,48 @@ export function citeSource(src, kind, locator = '', opts = {}) {
     }
     case 'archival': {
       if (short) return J(rich(shortOf(f)), D('date'), loc);
-      return J(T('description'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), T('extra'), online(), accessed());
+      return J(T('description'), D('date'), mid(T('reference')), loc, mid(T('collection')), mid(T('repository')), T('repositoryPlace'), mid(T('extra')), accessed(), online());
     }
     case 'vital': {
+      if (short && autoShort) return J(recordKind(f, 'vital') || rich(f.shortTitle || ''), T('persons'), year || T('groYear'), loc);
       if (short) {
         // a short title that already names the people or the year stands alone
         const st = f.shortTitle || '';
         const self = st && (/\b\d{4}\b/.test(st) || String(f.persons || '').split(/[\s,&]+/).some((w) => w.length > 3 && st.includes(w)));
         return self ? J(rich(st), loc) : J(rich(st || f.recordType), T('persons'), year, loc);
       }
-      return J(T('jurisdiction'), T('recordType'), T('persons'), D('date'), T('district'), esc(groReference(f)), T('reference'), loc, T('extra'), online(), accessed());
+      return J(T('jurisdiction'), mid(T('recordType')), T('persons'), D('date'), mid(T('district')), esc(groReference(f)), mid(T('reference')), loc, mid(T('extra')), accessed(), online());
     }
     case 'census': {
+      if (short && autoShort) return J(`${year ? year + ' ' : ''}census`.replace(/^census$/, 'Census'), T('district'), T('persons'), loc);
       if (short) return f.shortTitle ? J(rich(f.shortTitle), loc) : J(T('jurisdiction'), year, T('reference'), loc);
-      return J(T('jurisdiction'), D('date'), T('district'), T('persons'), T('reference'), loc, T('repository'), T('repositoryPlace'), T('extra'), online(), accessed());
+      // "1851 census of England, East Stonehouse, Devon, Bell Stewart household, HO 107/1880 …"
+      const jur = String(f.jurisdiction || '').trim();
+      const head = /census/i.test(jur) ? (year && !jur.includes(year) ? `${year} ${rich(jur.charAt(0).toLowerCase() + jur.slice(1))}` : rich(jur))
+        : year ? `${year} census${jur ? ` of ${T('jurisdiction')}` : ''}` : J(T('jurisdiction'), 'census');
+      return J(head, mid(T('district')), T('persons'), mid(T('reference')), loc, mid(T('repository')), T('repositoryPlace'), mid(T('extra')), accessed(), online());
     }
     case 'parish': {
+      if (short && autoShort) return J(recordKind(f, 'parish') || rich(f.shortTitle || ''), T('persons'), year, loc);
       if (short) return f.shortTitle ? J(rich(f.shortTitle), T('persons'), year, loc) : J(T('parish'), T('recordType'), T('persons'), year, loc);
-      return J(T('parish'), T('recordType'), T('persons'), D('date'), T('reference'), loc, T('repository'), T('extra'), online(), accessed());
+      return J(T('parish'), mid(T('recordType')), T('persons'), D('date'), mid(T('reference')), loc, mid(T('repository')), mid(T('extra')), accessed(), online());
     }
     case 'passenger': {
       const ship = it(f.ship) + (f.master ? ` (master ${T('master')})` : '');
+      if (short && autoShort) return J(it(f.ship), T('recordType'), year, loc);
       if (short) return f.shortTitle ? J(rich(f.shortTitle), loc) : J(it(f.ship), T('recordType'), year, loc);
-      return J(ship, T('recordType'), T('route'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), T('extra'), online(), accessed());
+      return J(ship, T('recordType'), T('route'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), T('extra'), accessed(), online());
     }
     case 'probate': {
+      if (short && autoShort) return J(T('persons'), T('recordType'), year, loc);
       if (short) return f.shortTitle ? J(rich(f.shortTitle), loc) : J(T('persons'), T('recordType'), year, loc);
-      return J(T('persons'), T('recordType'), D('date'), T('district'), T('reference'), loc, T('repository'), T('repositoryPlace'), T('extra'));
+      return J(T('persons'), mid(T('recordType')), D('date'), mid(T('district')), mid(T('reference')), loc, mid(T('repository')), T('repositoryPlace'), mid(T('extra')));
     }
     case 'letter': {
       const who = f.recipient ? `${namesNote(authors)} to ${T('recipient')}` : namesNote(authors);
-      if (short) return J(f.recipient ? `${namesShort(authors)} to ${T('recipient')}` : namesShort(authors), D('date'), loc);
-      return J(who, T('description'), D('date'), T('place'), loc, T('collection'), T('repository'), T('held'), T('extra'));
+      const recShort = rich(String(f.recipient || '').trim().split(/\s+/).pop());
+      if (short) return J(f.recipient ? `${namesShort(authors)} to ${recShort}` : namesShort(authors), D('date'), loc);
+      return J(who, mid(T('description')), D('date'), T('place'), loc, mid(T('collection')), mid(T('repository')), mid(T('held')), mid(T('extra')));
     }
     case 'interview': {
       if (short) return J(namesShort(authors), 'interview', D('date'));
@@ -278,7 +375,7 @@ export function citeSource(src, kind, locator = '', opts = {}) {
     }
     case 'image': {
       if (short) return J(namesShort(authors), it(shortOf(f)), loc);
-      return J(namesNote(authors), it(f.title), T('medium'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), online(), accessed());
+      return J(namesNote(authors), it(f.title), T('medium'), D('date'), T('reference'), loc, T('collection'), T('repository'), T('repositoryPlace'), accessed(), online());
     }
     default: { // other: typed by hand
       const typed = short && f.shortNote ? f.shortNote : f.fullNote;
@@ -308,27 +405,31 @@ export function bibEntry(src, opts = {}) {
       return S(authors.length ? namesBib(authors) : editors.length ? `${namesBib(editors)}, ${roleShort(role, editors.length)}` : '',
         it(f.title),
         authors.length && editors.length ? `${cap(roleLong(role))} ${namesAll(editors)}` : '',
-        f.edition ? `${rich(f.edition)}${/ed\.?$/i.test(f.edition) ? '' : ' ed'}` : '',
+        editionText(f.edition),
         f.volume ? `Vol. ${T('volume')}` : '', pubLine(), online());
     case 'chapter':
       return S(namesBib(authors), q(f.title),
-        J(`In ${it(f.container)}`, editors.length ? `${roleLong(role)} ${namesAll(editors)}` : '', T('pages')),
+        J(`In ${it(f.container)}`, editors.length ? `${roleLong(role)} ${namesAll(editors)}` : ''),
         pubLine(), online());
     case 'journal': {
       let tail = it(f.container);
       if (f.volume) tail += ` ${T('volume')}`;
       if (f.issue) tail += `${f.volume ? ',' : ''} no. ${T('issue')}`;
-      if (f.date) tail += ` (${D('date')})`;
-      if (f.pages) tail += `: ${T('pages')}`;
+      if (f.date) tail += ` (${parseDate(f.date) ? year : rich(f.date)})`;
+      if (f.pages) tail += `: ${rich(locatorText(f.pages, true))}`;
       return S(namesBib(authors), q(f.title), tail, online());
     }
     case 'newspaper':
       if (!o.bibNewspapers) return null;
-      return authors.length ? S(namesBib(authors), q(f.title), J(it(f.container) + (f.place ? ` (${T('place')})` : ''), D('date')), online())
-        : S(it(f.container) + (f.place ? ` (${T('place')})` : ''));
-    case 'website':
-      return S(namesBib(authors), q(f.title), J(T('container'), T('publisher')),
-        f.modified ? `Last modified ${D('modified')}` : D('date'), f.accessed ? `Accessed ${D('accessed')}` : '', online());
+      return authors.length ? S(namesBib(authors), q(f.title), J(it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''), D('date')), online())
+        : S(it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''));
+    case 'website': {
+      // With no author, listed under the site's owner or sponsor (CMOS 14.104).
+      const owner = authors.length ? namesBib(authors) : T('publisher') || T('container');
+      const site = authors.length ? J(T('container'), T('publisher')) : T('publisher') ? T('container') : '';
+      const acc = f.accessed && (o.accessDates === 'always' || (!f.date && !f.modified)) ? `Accessed ${D('accessed')}` : '';
+      return S(owner, q(f.title), site, f.modified ? `Last modified ${D('modified')}` : D('date'), acc, online());
+    }
     case 'reference':
       if (!authors.length && !o.bibReference) return null;
       if (!authors.length) return S(it(f.container), pubLine(), online());
@@ -340,7 +441,7 @@ export function bibEntry(src, opts = {}) {
     case 'vital':
       return S(T('jurisdiction'), cap(rich(f.recordType || '')));
     case 'census':
-      return S(J(T('jurisdiction'), year), J(T('repository'), T('repositoryPlace')));
+      return S(T('jurisdiction'), year ? `${year} census` : 'Census', J(T('repository'), T('repositoryPlace')));
     case 'parish':
       return S(T('parish'), cap(rich(f.recordType || '')), T('repository'));
     case 'passenger':
@@ -379,7 +480,10 @@ export function bibSortKey(html) {
 
 // Chicago title case (CMOS 18 "title case"): capitalise major words; lower-case articles,
 // prepositions, coordinating conjunctions, "to" and "as" unless first, last or after a colon.
-const LOWER = new Set(['a', 'an', 'the', 'and', 'but', 'for', 'or', 'nor', 'so', 'yet', 'as', 'to', 'at', 'by', 'in', 'of', 'off', 'on', 'per', 'up', 'via', 'from', 'into', 'onto', 'upon', 'with', 'within', 'without', 'over', 'under', 'between', 'among', 'about', 'after', 'before', 'during', 'through', 'toward', 'towards', 'against', 'like', 'near', 'than', 'unto', 'versus', 'vs']);
+// CMOS 18 (8.160): articles; the conjunctions and, but, for, or, nor; "to" and "as"; and
+// prepositions of four letters or fewer stay lower case. Prepositions of five or more letters
+// (About, After, Among, Under …) are capitalised.
+const LOWER = new Set(['a', 'an', 'the', 'and', 'but', 'for', 'or', 'nor', 'as', 'to', 'at', 'by', 'in', 'of', 'off', 'on', 'per', 'up', 'via', 'from', 'into', 'onto', 'upon', 'with', 'over', 'like', 'near', 'than', 'unto', 'down', 'past', 'till', 'vs', 'v']);
 export function titleCase(s) {
   const words = String(s ?? '').split(/(\s+)/);
   const idx = words.map((w, i) => (/\S/.test(w) ? i : -1)).filter((i) => i >= 0);
@@ -394,7 +498,8 @@ export function titleCase(s) {
     if (!keep) {
       const cap = i === first || i === last || afterColon || !LOWER.has(lower);
       out = cap ? w.replace(core, core.charAt(0).toUpperCase() + core.slice(1)) : w.replace(core, lower);
-      out = out.replace(/-([a-z])/g, (m, c) => '-' + c.toUpperCase());
+      // hyphenated: later parts capitalised unless they are small words (Run-of-the-Mill, Anti-Intellectual)
+      out = out.replace(/-([a-z]+)/g, (m, wd) => '-' + (LOWER.has(wd) ? wd : wd.charAt(0).toUpperCase() + wd.slice(1)));
     }
     afterColon = /[:?!—]$/.test(w);
     return out;
