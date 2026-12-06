@@ -1,0 +1,45 @@
+# Builds the Windows installer every time you upload changes to the main branch.
+# The finished installer appears under Releases on the repository's main page.
+name: Build Scribiq for Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Reuse earlier build work (faster)
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install build tool
+        run: npm install
+
+      - name: Build installer and publish the release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: scribiq-v__VERSION__
+          releaseName: 'Scribiq v__VERSION__'
+          releaseBody: 'To install or update: download the file ending in "_x64-setup.exe" below and double-click it.'
+          releaseDraft: false
+          prerelease: false
