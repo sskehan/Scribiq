@@ -17,12 +17,13 @@ import { countStatuses } from './cite/render.js';
 import { checkQuotes, inferences } from './cite/quotes.js';
 import { loadVoice, saveVoice } from './voice/voice.js';
 import { createVoiceView } from './ui/voice-view.js';
-import { openPass } from './ui/pass-review.js';
+import { openPass, openPassHistory } from './ui/pass-review.js';
+import { ensureLog, unconfirmed } from './voice/pass-log.js';
 import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.6.3';
+const VERSION = '0.6.5';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -267,6 +268,19 @@ function drawPeopleBox() {
   for (const a of box.querySelectorAll('[data-pid]')) a.addEventListener('click', (e) => { e.preventDefault(); showView('family'); familyView.showPerson(a.dataset.pid); });
 }
 
+// Count the passes on this chapter that are not yet confirmed (from the pass log).
+function refreshPassChip() {
+  const ch = app.book && app.book.chapter(app.currentId);
+  if (!ch) return;
+  ensureLog(fsx, app.book).then((log) => {
+    const el = $('#i-hist-n');
+    if (!el || app.currentId !== ch.id) return;
+    const n = unconfirmed(log, ch.id).length;
+    el.innerHTML = n ? ` <span class="chip amber">${n} not confirmed</span>` : '';
+  }).catch(() => {});
+}
+document.addEventListener('passlog-changed', refreshPassChip);
+
 function drawVoiceBox() {
   const box = $('#i-voice');
   const ch = app.book && app.book.chapter(app.currentId);
@@ -274,8 +288,10 @@ function drawVoiceBox() {
   const ai = (String(ch.html || '').match(/<(p|h2|blockquote) class="ai"/g) || []).length;
   const v = app.voice.version;
   const state = !ch.voiceVersion ? '<span class="chip grey">No Claude pass yet</span>' : ch.voiceVersion === v ? `<span class="chip ok">Revised under voice guide v${v}</span>` : `<span class="chip amber">Revised under v${ch.voiceVersion}; guide is now v${v}</span>`;
-  box.innerHTML = `<p class="cap">Voice</p><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${state}<button class="btn small tb-claude" id="i-claude">Copy for Claude</button>${ai ? `<button class="btn small" id="i-allchecked">Mark ${ai} as checked</button>` : ''}</div>`;
+  box.innerHTML = `<p class="cap">Voice</p><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${state}<button class="btn small tb-claude" id="i-claude">Copy for Claude</button><button class="btn small" id="i-history">Pass history<span id="i-hist-n"></span></button>${ai ? `<button class="btn small" id="i-allchecked">Mark ${ai} as checked</button>` : ''}</div>`;
   $('#i-claude').addEventListener('click', () => openPass(passCtx, ch.id));
+  $('#i-history').addEventListener('click', () => openPassHistory(passCtx, ch.id));
+  refreshPassChip();
   const all = $('#i-allchecked');
   if (all) all.addEventListener('click', async () => {
     if (!(await confirmBox('Mark all as checked?', `This removes the “revised by Claude” tag from ${ai} paragraph${ai > 1 ? 's' : ''} in this chapter. Do it once you have read them yourself.`, 'Mark checked'))) return;
@@ -327,7 +343,7 @@ function showView(v) {
   $('#btn-simple').classList.toggle('hidden', other);
   if (v === 'sources') { if (!sourcesView) { viewCtx.root = $('#sources-view'); sourcesView = createSourcesView(viewCtx); } sourcesView.render(); }
   if (v === 'family') { if (!familyView) familyView = createFamilyView({ book: () => app.book, voice: () => app.voice, family: () => app.family, setFamily: (f) => { app.family = f; }, root: $('#family-view'), openAt, showSource: (id) => { showView('sources'); sourcesView.select(id); } }); familyView.render(); }
-  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll(), openAt }); voiceView.render(); }
+  if (v === 'voice') { if (!voiceView) voiceView = createVoiceView({ book: () => app.book, voice: () => app.voice, root: $('#voice-view'), refresh: () => refreshAll(), openAt, changed: () => { if (app.currentId) openChapter(app.currentId); refreshAll(); if (voiceView) voiceView.render(); } }); voiceView.render(); }
 }
 const inSources = () => currentView === 'sources';
 

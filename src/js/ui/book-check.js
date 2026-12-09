@@ -7,6 +7,7 @@ import { buildAuditParts, parseAuditReply, AUDIT_FILE } from '../voice/audit.js'
 import { chapterHeading } from '../exporter.js';
 import { fsx } from '../fsapi.js';
 import { escapeHtml, niceTime } from '../util.js';
+import { openWordContext } from './word-context.js';
 
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); }
@@ -63,12 +64,13 @@ export function createBookCheck(ctx) {
       <div class="vv-body bc-two">
         <div class="card-s"><p class="cap">How ${escapeHtml(r.subject || 'the subject')} is named</p>
           ${r.naming ? `<p class="help">Across the whole book. Your style sheet rule: <i>${escapeHtml(((voice.style || []).find((s) => /^naming/i.test(s.label)) || {}).value || 'not set yet')}</i></p>
-            <table class="bc-mini">${Object.entries(r.naming).map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${v}</td></tr>`).join('')}</table>
+            <table class="bc-mini">${Object.entries(r.naming).map(([k, v]) => `<tr><td>${v ? `<button class="link" data-prev="${escapeHtml(k)}">${escapeHtml(k)}</button>` : escapeHtml(k)}</td><td>${v}</td></tr>`).join('')}</table>
             <p class="help">The surname alone also counts other Stewarts, so read it as a rough guide.</p>`
           : '<p class="help">Add a style sheet row called “Naming” followed by the full name (for example “Naming John Ellis Stewart”) to see this.</p>'}
         </div>
+        <div class="card-s"><p class="cap">Look up a word or name</p><p class="help">See every use in the whole book, in its sentence, and change one or all of them.</p><div style="display:flex;gap:6px"><input id="bc-lookup" placeholder="A word, name or phrase" style="flex:1"><button class="btn small" id="bc-lookup-go">Look up</button></div></div>
         <div class="card-s"><p class="cap">Phrases repeated across chapters</p>
-          ${r.repeated.length ? `<p class="help">Used three or more times, in more than one chapter. Names of people, places and societies are left out.</p>${r.repeated.map((e, i) => `<div class="bc-rep"><b>“${escapeHtml(e.phrase)}”</b> <span class="help">${e.count} times · ${e.chapters.map((id) => escapeHtml(name(id))).join('; ')}</span> <button class="link" data-rep="${i}">Find</button></div>`).join('')}`
+          ${r.repeated.length ? `<p class="help">Used three or more times, in more than one chapter. Names of people, places and societies are left out.</p>${r.repeated.map((e, i) => `<div class="bc-rep"><b>“${escapeHtml(e.phrase)}”</b> <span class="help">${e.count} times · ${e.chapters.map((id) => escapeHtml(name(id))).join('; ')}</span> <button class="link" data-prev="${escapeHtml(e.phrase)}">Preview in context</button> <button class="link" data-rep="${i}">Find</button></div>`).join('')}`
           : '<p class="help">No phrase is repeated often enough to flag.</p>'}
         </div>
       </div>`;
@@ -79,6 +81,10 @@ export function createBookCheck(ctx) {
       const id = e.chapters[0];
       ctx.openAt(id, findOriginal(r.per.find((m) => m.id === id), e.phrase) || e.phrase);
     });
+    for (const b of root.querySelectorAll('[data-prev]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); openWordContext(ctx, b.dataset.prev); });
+    const lk = () => { const v = $('#bc-lookup', root).value.trim(); if (v) openWordContext(ctx, v); };
+    $('#bc-lookup-go', root).addEventListener('click', lk);
+    $('#bc-lookup', root).addEventListener('keydown', (e) => { if (e.key === 'Enter') lk(); });
     for (const b of root.querySelectorAll('[data-find]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); ctx.openAt(b.dataset.chid, b.dataset.find); });
     drawAudit(root, r);
   }

@@ -12,8 +12,15 @@ import { chapterHeading } from '../exporter.js';
 import { escapeHtml } from '../util.js';
 import { hasHedge } from '../cite/quotes.js';
 import { findUS, findAvoid } from './voice.js';
+import { citeSource } from '../cite/chicago.js';
 
 export const PASSES = {
+  mine: {
+    label: 'My own text',
+    blurb: 'Paste a paragraph or a whole chapter you wrote. It is compared with the chapter change by change.',
+    task: '',
+    merge: true,
+  },
   flow: {
     label: 'Flow pass',
     blurb: 'Smoother sentences and joins between paragraphs. Same facts, same order.',
@@ -35,7 +42,7 @@ export const PASSES = {
   source: {
     label: 'Source check',
     blurb: 'Lists claims that need a source. Does not change the text.',
-    task: 'Do not rewrite anything. Read the chapter and its notes and list every claim of fact that is not supported by a note marker, and every place where an inference is stated as fact.',
+    task: 'Do not rewrite anything. List every claim of fact that has no note marker and needs one, and every place where an inference is stated as fact. A sentence that already carries a note marker is sourced: do not list it, and do not suggest a source for it. The sources under SOURCES ALREADY IN THIS CHAPTER are acknowledged; do not ask for them again.',
     merge: false,
   },
 };
@@ -100,12 +107,23 @@ export function markedToBlocks(text, idOf, problems = []) {
   });
 }
 
+// Sources the chapter's notes already cite, in short form, for the Source check to acknowledge.
+export function citedSourceLines(ch, lib, opts = {}) {
+  const seen = new Map();
+  for (const n of ch.notes || []) for (const c of n.cites || []) {
+    const s = lib.get(c.sourceId);
+    if (s && !seen.has(s.id)) seen.set(s.id, decode(citeSource(s, 'short', '', opts).replace(/<[^>]+>/g, '')).trim());
+  }
+  return [...seen.values()];
+}
+
 // ---------- prompt ----------
 export function buildPassPrompt(ch, passKey, voice, lib, citeOpts, neighbours = {}) {
   const pass = PASSES[passKey];
   const { text } = chapterToMarked(ch);
   const rendered = renderChapterNotes(ch, lib, citeOpts);
   const noteLines = rendered.order.map((id) => { const r = rendered.notes.get(id); return `[N${r.num}] ${decode(r.html.replace(/<[^>]+>/g, ''))}`; }).join('\n');
+  const cited = passKey === 'source' ? citedSourceLines(ch, lib, citeOpts) : [];
   const anchors = voice.anchors.slice(0, 3).map((a, i) => `Anchor ${i + 1}: ${a.text}`).join('\n\n');
   const style = voice.style.filter((s) => s.value).map((s) => `- ${s.label}: ${s.value}`).join('\n');
   const replyFormat = pass.merge
@@ -135,7 +153,7 @@ ${voice.rules.map((r) => `- ${r}`).join('\n')}
 - Do not add names, dates, numbers, places or events that are not already in the chapter.
 - Use *asterisks* for italics, as in the text.
 ${style ? `\nSTYLE SHEET\n${style}\n` : ''}${voice.avoid.length ? `\nNEVER USE THESE PHRASES\n${voice.avoid.join('; ')}\n` : ''}${anchors ? `\nVOICE ANCHORS (match this voice)\n${anchors}\n` : ''}
-${neighbours.before ? `END OF THE PREVIOUS CHAPTER (for continuity only; do not return it)\n${neighbours.before}\n\n` : ''}${neighbours.after ? `START OF THE NEXT CHAPTER (for continuity only; do not return it)\n${neighbours.after}\n\n` : ''}NOTES (for reference only; do not return them)
+${neighbours.before ? `END OF THE PREVIOUS CHAPTER (for continuity only; do not return it)\n${neighbours.before}\n\n` : ''}${neighbours.after ? `START OF THE NEXT CHAPTER (for continuity only; do not return it)\n${neighbours.after}\n\n` : ''}${cited.length ? `SOURCES ALREADY IN THIS CHAPTER (acknowledged; do not ask for them again)\n${cited.map((s) => `- ${s}`).join('\n')}\n\n` : ''}NOTES (for reference only; do not return them)
 ${noteLines || '(none)'}
 
 ${replyFormat}
@@ -143,6 +161,22 @@ ${replyFormat}
 THE CHAPTER
 ${text}
 `;
+}
+
+// ---------- your own text ----------
+// Paragraphs are split on blank lines; if there are none, each line is a paragraph.
+// Note markers such as [N3] must be kept, or the notes would lose their place.
+export function parseOwnText(text, ch) {
+  const problems = [];
+  const t = String(text).replace(/\r/g, '');
+  const norm = /\n\s*\n/.test(t) ? t : t.split('\n').join('\n\n');
+  const { idOf } = chapterToMarked(ch);
+  const blocks = markedToBlocks(norm, idOf, problems);
+  const had = (String(ch.html || '').match(/data-note="/g) || []).length;
+  const have = (t.match(/\[N\d+\]/g) || []).length;
+  if (had && !have) problems.push('Your text has no note markers such as [N3], so the chapter’s notes would lose their place when you merge. Put the markers back where the notes belong.');
+  if (!blocks.length) problems.push('There is no text to compare yet.');
+  return { ok: blocks.length > 0, blocks, needs: [], changes: [], inferenceAsFact: [], problems: [...new Set(problems)] };
 }
 
 // ---------- reply ----------

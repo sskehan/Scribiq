@@ -20,6 +20,11 @@ function similarity(a, b) {
   return inter / Math.max(A.size, B.size);
 }
 
+// Two paragraphs are the same if they differ only in how a character is written
+// (a plain " in the chapter comes back as &quot; from the marked text).
+const decodeEntities = (h) => String(h).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+export function sameHtml(a, b) { return a === b || decodeEntities(a) === decodeEntities(b); }
+
 // Pair old and new paragraphs (longest common subsequence on similar paragraphs).
 export function alignBlocks(oldB, newB) {
   const n = oldB.length; const m = newB.length;
@@ -34,7 +39,7 @@ export function alignBlocks(oldB, newB) {
   let i = 0; let j = 0;
   while (i < n && j < m) {
     if (S[i][j] >= 0.4 && dp[i][j] === dp[i + 1][j + 1] + 1 + S[i][j]) {
-      ops.push({ type: oldB[i] === newB[j] ? 'same' : 'change', a: oldB[i], b: newB[j] }); i++; j++;
+      ops.push({ type: sameHtml(oldB[i], newB[j]) ? 'same' : 'change', a: oldB[i], b: newB[j] }); i++; j++;
     } else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ type: 'delete', a: oldB[i] }); i++; }
     else { ops.push({ type: 'insert', b: newB[j] }); j++; }
   }

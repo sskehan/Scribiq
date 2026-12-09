@@ -3,6 +3,16 @@
 A Windows 11 writing app for a family history book.
 **Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
 
+### New in 0.6.5 (words in context)
+- Voice › Whole book: **Preview in context** beside each repeated phrase, every row of "How John is named", and a **Look up a word or name** box. Each use is shown in its sentence, with **Open**, **Change this one** and **Change all**. A copy of each changed chapter is saved in Versions first. Chapter text only; notes are not changed.
+
+### New in 0.6.4 (pass history, your own text, source check)
+- Every Claude pass, Source check and check of your own text is saved in the book folder (passlog.json) when its reply is checked, with the date and time. Each change's accept or keep decision is saved as you make it.
+- Changes you have not confirmed stay listed as **Not confirmed** under **Pass history** in the chapter's Voice panel, which also shows how many are waiting. You can continue a review or discard it. Merging a review keeps undecided changes as they were and says so in the history.
+- **My own text** (in Copy for Claude): paste a paragraph or a whole chapter you wrote and compare it with the chapter change by change, then accept or keep each change. Keep note markers such as [N3] where the notes belong.
+- Source check: the sources the chapter's notes already cite are sent to Claude and listed as acknowledged, so Claude does not ask for them again. Claims that already carry a note marker are not listed.
+- Fixed: a paragraph with a quotation mark was shown as changed when nothing had changed.
+
 ### New in 0.6.3 (Chicago 18th audit)
 - Notes and bibliography checked rule by rule against the 18th edition and corrected: title case (prepositions of five or more letters capitalised; hyphenated words), italic terms stay italic inside italic titles, journal dates by year, no page range for chapters in the bibliography, access dates only when a source has no date, and placed before the URL, web pages listed under the site's owner, no initial "The" in newspaper names, page ranges with an en dash and Chicago's abbreviation (172–73, 1103–4), no "p." before page numbers in published works, curly quotation marks, single quotation marks inside quoted titles, commas inside nested quotation marks, Chicago ellipses, editions as "2nd ed.", recipients' surnames in short notes for letters, census notes as "1851 census of England", and short titles that end at a natural break.
 - Short notes for certificates, registers, census and probate records are built the same way every time (Settings can switch back to your own short titles).

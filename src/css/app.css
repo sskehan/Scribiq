@@ -460,3 +460,19 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .bk-row.cur { background: #F2F5F9; border-color: #C9D6E8; }
 .bk-btn { width: 100%; text-align: left; font: inherit; cursor: pointer; } .bk-btn:hover { border-color: #1F3A5F; }
 .cc-item { padding: 3px 0; font-size: 13.5px; line-height: 1.45; } .cc-item .chip { margin: 0 6px 0 0; }
+
+/* Pass history */
+.ph-row { border-top: 1px solid var(--line); padding: 10px 2px; }
+.ph-row.open .ph-top b { color: var(--navy, #1F3A5F); }
+.ph-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ph-act { display: flex; gap: 6px; margin-top: 6px; }
+.ack ul { margin: 6px 0 0 18px; }
+
+/* Word in context */
+.wc-change { display: flex; gap: 8px; margin: 10px 0; }
+.wc-change input { flex: 1; }
+.wc-ch { margin-top: 12px; }
+.wc-hit { display: flex; gap: 10px; align-items: flex-start; border-top: 1px solid var(--line); padding: 8px 0; }
+.wc-ctx { flex: 1; font-family: 'Source Serif 4', Georgia, serif; line-height: 1.5; }
+.wc-ctx mark { background: #F3E3BF; padding: 0 2px; border-radius: 3px; }
+.wc-act { display: flex; gap: 6px; flex-shrink: 0; }
