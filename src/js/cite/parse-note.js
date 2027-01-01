@@ -246,6 +246,7 @@ function guessWeb(t) {
 // Shortened forms like "Belisario, Trial of Arthur Hodge, 185" matched to a known source.
 function matchShort(t, known) {
   const plain = t.replace(/\*/g, '').replace(/[“”]/g, '');
+  if (/\([^()]*\b\d{4}\)/.test(plain)) return null; // a place and year in brackets: a full note, not a short one
   const parts = splitTop(plain, ',');
   if (parts.length < 2 || parts.length > 4) return null;
   const [who, title, ...rest] = parts;

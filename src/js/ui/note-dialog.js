@@ -5,6 +5,7 @@ import { $, modal, confirmBox } from './common.js';
 import { sourceForm } from './source-form.js';
 import { sourceLabel } from '../cite/chicago.js';
 import { renderChapterNotes } from '../cite/render.js';
+import { pagesOf } from '../cite/retrail.js';
 import { htmlToMarked, markedToHtml } from '../cite/textutil.js';
 import { TYPE } from '../cite/types.js';
 import { escapeHtml } from '../util.js';
@@ -140,7 +141,8 @@ export async function noteDialog(book, ch, note) {
         if (open) { $('#nd-q', bd).value = ''; drawList(); if (focus) setTimeout(() => $('#nd-q', bd).focus(), 30); }
       };
       // A book or article kept as a record in ReTrail has the page it came from: offered, and easily typed over.
-      const pageFor = (id) => { const s = book.lib.get(id); return (s && s.retrail && s.retrail.page) || ''; };
+      // With several pages, they are listed to press instead.
+      const pageFor = (id) => { const p = pagesOf(book.lib.get(id)); return p.length === 1 ? p[0] : ''; };
       const choose = (id) => {
         work.cites.push({ sourceId: id, locator: pageFor(id), prefix: '' });
         work.commentOnly = false; $('#nd-only', bd).checked = false;
@@ -180,7 +182,9 @@ export async function noteDialog(book, ch, note) {
             <input class="pre" placeholder="Before it, e.g. See" value="${escapeHtml(c.prefix || '')}" aria-label="Words before the citation">
             ${i > 0 ? '<button class="icon-btn up" aria-label="Move up" title="Move up">↑</button>' : ''}
             <button class="icon-btn rm" aria-label="Remove this source" title="Remove">✕</button>
-            <span class="nd-kind" data-i="${i}" role="status"></span>`;
+            <span class="nd-kind" data-i="${i}" role="status"></span>
+            ${pagesOf(src).length > 1 ? `<span class="nd-pages">Pages in ReTrail: ${pagesOf(src).map((p) => `<button class="btn small" data-page="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('')}</span>` : ''}`;
+          for (const b of row.querySelectorAll('[data-page]')) b.addEventListener('click', () => { c.locator = b.dataset.page; row.querySelector('.loc').value = c.locator; row.querySelector('.loc').focus(); drawPreview(); });
           row.querySelector('.src-btn').addEventListener('click', async () => { const id = await pickSource(book); if (id) { c.sourceId = id; drawCites(); } });
           row.querySelector('.loc').addEventListener('input', (e) => { c.locator = e.target.value; drawPreview(); });
           row.querySelector('.pre').addEventListener('input', (e) => { c.prefix = e.target.value; drawPreview(); });

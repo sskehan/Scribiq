@@ -133,7 +133,17 @@ const doiOf = (f) => String(f.doi || '').trim().toLowerCase().replace(/^https?:\
 const people = (f) => parseNames([f.authors, f.editors].filter(Boolean).join('\n')).map((n) => flat(n.family || n.literal)).filter(Boolean);
 const sharePeople = (a, b) => { const x = people(a); const y = people(b); return !x.length || !y.length || x.some((p) => y.includes(p)); };
 const main = (t) => flat(String(t || '').split(/[:;]\s/)[0]);
-const alike = (a, b) => { const x = flat(a); const y = flat(b); if (!x || !y) return false; return x === y || main(a) === main(b) || (Math.min(x.length, y.length) > 11 && (x.startsWith(y) || y.startsWith(x))); };
+// A long title cut short with dots: "… Arthur Hodge, Esquire . . . for the Murder of …". Every piece has to be in the other, in order.
+const DOTS = /\[?\s*(?:(?:\.\s*){3,}|…)\s*\]?/;
+function cutShort(a, b) {
+  if (!DOTS.test(String(a || ''))) return false;
+  const pieces = String(a).split(new RegExp(DOTS.source, 'g')).map(flat).filter(Boolean);
+  const whole = ` ${flat(String(b || '').replace(new RegExp(DOTS.source, 'g'), ' '))} `;
+  if (pieces.join(' ').length < 12) return false;
+  let at = 0;
+  return pieces.every((p, i) => { const j = whole.indexOf(` ${p} `, at); if (j < 0 || (i === 0 && j !== 0)) return false; at = j + p.length + 1; return true; });
+}
+export const alike = (a, b) => { const x = flat(a); const y = flat(b); if (!x || !y) return false; if (cutShort(a, b) || cutShort(b, a)) return true; return x === y || main(a) === main(b) || (Math.min(x.length, y.length) > 11 && (x.startsWith(y) || y.startsWith(x))); };
 
 // What a record is about, so a marriage is never matched with a death.
 const eventOf = (s) => { const t = `${(s.fields || {}).recordType || ''}`.toLowerCase(); return s.type === 'census' ? 'census' : s.type === 'probate' ? 'will' : /marriage|banns/.test(t) ? 'marriage' : /baptism|christening/.test(t) ? 'baptism' : /birth/.test(t) ? 'birth' : /burial|interment/.test(t) ? 'burial' : /death/.test(t) ? 'death' : ''; };
@@ -159,6 +169,18 @@ function recordLikeness(s, inc) {
 }
 const RECORD_TYPES = new Set(['vital', 'parish', 'census', 'probate', 'letter', 'archival', 'image']);
 
+const ONLINE = new Set(['website', 'reference', 'newspaper', 'journal']);
+
+// Certainly one book or article, not just alike: the same title, people, year, volume and edition. Newspapers and web pages are
+// left out: two letters to an editor can share a heading, a paper and a day.
+export function isSameWork(a, b) {
+  if (a.type !== b.type || !['book', 'chapter', 'journal'].includes(a.type)) return false;
+  const x = a.fields || {}; const y = b.fields || {};
+  if (!x.title || !y.title || !alike(x.title, y.title) || likeness(a, b) < 3) return false;
+  const digits = (s) => String(s || '').replace(/\D/g, '');
+  return people(x).length > 0 && people(y).length > 0 && sharePeople(x, y) && yearOf(x.date) === yearOf(y.date) && digits(x.volume) === digits(y.volume) && digits(x.edition) === digits(y.edition);
+}
+
 // Could these be the same source? 0 = no. Only ever a question put to you, never acted on by itself.
 export function likeness(s, inc) {
   const a = s.fields || {}; const b = inc.fields;
@@ -167,7 +189,8 @@ export function likeness(s, inc) {
     const t = flat(a.fullNote); const title = main(b.title || b.container);
     return title.length > 7 && t.includes(title) && people(b).some((p) => t.includes(p)) ? 1 : 0;
   }
-  if (s.type !== inc.type) return 0;
+  // One web page kept as two kinds of source, e.g. a web page and an encyclopedia entry.
+  if (s.type !== inc.type) return ONLINE.has(s.type) && ONLINE.has(inc.type) && a.url && address(a.url) === address(b.url) && alike(a.title, b.title) ? 4 : 0;
   const sameUrl = (a.url && address(a.url) === address(b.url)) || (doiOf(a) && doiOf(a) === doiOf(b));
   if (inc.type === 'newspaper') {
     if ((a.newsKind || '') !== (b.newsKind || '') && !sameUrl) return 0;
@@ -194,20 +217,28 @@ export function planImport(lib, references) {
     for (const id of s.retrailAlso || []) also.set(id, s);
   }
   const taken = new Set();
-  const rows = references.map((ref) => {
-    const raw = toSource(ref);
-    const inc = { type: raw.type, fields: lib.tidy ? lib.tidy(raw.type, raw.fields) : raw.fields };
-    const row = { ref, inc, src: null, status: 'new' };
+  const read = references.map((ref) => { const raw = toSource(ref); return { ref, inc: { type: raw.type, fields: lib.tidy ? lib.tidy(raw.type, raw.fields) : raw.fields } }; });
+  // One book with several records in ReTrail comes in once. The one already connected leads; otherwise a reference before a record.
+  const known = (x) => linked.has(x.ref.id) || also.has(x.ref.id);
+  const leads = []; const joined = new Map(); // leading id -> the others
+  for (const x of [...read].sort((p, q) => known(q) - known(p) || !!p.ref.isRecord - !!q.ref.isRecord)) {
+    const lead = known(x) ? null : leads.find((l) => isSameWork(l.inc, x.inc));
+    if (!lead) { leads.push(x); continue; }
+    joined.set(lead.ref.id, [...(joined.get(lead.ref.id) || []), x.ref]);
+  }
+  const rows = read.filter((x) => leads.includes(x)).map(({ ref, inc }) => {
+    const more = joined.get(ref.id) || [];
+    const row = { ref, inc, src: null, status: 'new', also: more };
     const s = linked.get(ref.id);
     if (!s) {
-      if (also.has(ref.id)) return { ...row, src: also.get(ref.id), status: 'here', merged: true };
+      if (also.has(ref.id)) return { ...row, src: also.get(ref.id), status: 'here', merged: true, relink: more.length > 0 };
       return row;
     }
     const base = s.retrail;
     const inReTrail = inc.type !== base.type || !sameFields(inc.fields, base.fields || {});
     const mine = s.type !== base.type || Object.keys(base.fields || {}).some((k) => !sameValue(k, s.fields[k], base.fields[k]));
     const equal = s.type === inc.type && Object.keys(inc.fields).every((k) => sameValue(k, s.fields[k], inc.fields[k]));
-    return { ...row, src: s, mine, status: !inReTrail ? 'here' : equal && mine ? 'here' : mine ? 'both' : 'changed', relink: inReTrail && equal && mine };
+    return { ...row, src: s, mine, status: !inReTrail ? 'here' : equal && mine ? 'here' : mine ? 'both' : 'changed', relink: (inReTrail && equal && mine) || more.length > 0 };
   });
   // Is an unconnected source the same one? The best match first, and each source is offered once.
   const pairs = [];
@@ -247,6 +278,18 @@ export function replacedFields(src, inc) {
 }
 
 const link = (row) => ({ id: row.ref.id, updated: str(row.ref.updated), type: row.inc.type, fields: { ...row.inc.fields }, ...(pageOf(row.ref) ? { page: pageOf(row.ref) } : {}) });
+// The other records of the same book: remembered, so they aren't offered again, with the pages they used.
+function join(src, row) {
+  if (!row.also || !row.also.length) return;
+  src.retrailAlso = [...new Set([...(src.retrailAlso || []), ...row.also.map((r) => r.id)])];
+  addPages(src, row.also.map(pageOf));
+}
+// Every page ReTrail has for a source: the one on its own record, then the rest.
+export const pagesOf = (src) => [...new Set([((src && src.retrail) || {}).page, ...((src && src.retrailPages) || [])].filter(Boolean))];
+export function addPages(src, pages) {
+  const all = [...new Set([...(src.retrailPages || []), ...pages.filter(Boolean)])];
+  if (all.length) src.retrailPages = all;
+}
 // The page a book or article was used for, when it is a record: offered when you cite it.
 const pageOf = (ref) => (ref.printed && (ref.printed.kind === 'Book' || /^Journal/.test(ref.printed.kind)) ? str(ref.printed.page) : '');
 
@@ -255,15 +298,15 @@ export function applyPlan(lib, rows, choices) {
   const done = { added: 0, replaced: 0, kept: 0 };
   for (const row of rows) {
     const c = choices.get(row.ref.id);
-    if (row.status === 'here') { if (row.relink && !row.merged) { row.src.retrail = link(row); lib.dirty = true; } continue; }
+    if (row.status === 'here') { if (row.relink) { if (!row.merged) row.src.retrail = link(row); join(row.src, row); lib.dirty = true; } continue; }
     if (c === 'add' && (row.status === 'new' || row.status === 'match')) {
       const s = lib.add(row.inc.type, row.inc.fields, 'retrail');
-      s.retrail = link(row); done.added++;
+      s.retrail = link(row); join(s, row); done.added++;
     } else if (c === 'replace' && row.src) {
       lib.update(row.src.id, row.inc.type, replacedFields(row.src, row.inc).fields);
-      row.src.retrail = link(row); done.replaced++;
+      row.src.retrail = link(row); join(row.src, row); done.replaced++;
     } else if (c === 'keep' && row.src) { // connected, so it isn't asked again until ReTrail's details change
-      row.src.retrail = link(row); lib.dirty = true; done.kept++;
+      row.src.retrail = link(row); join(row.src, row); lib.dirty = true; done.kept++;
     }
   }
   return done;

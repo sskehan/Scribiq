@@ -1,7 +1,16 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.8.0**
+**Version 0.8.1**
+
+### New in 0.8.1 (notes beside the text, moving text, copies)
+- **Notes are beside the text**, in a **Notes** tab on the right that keeps up as you scroll. Click a number to see its note, or a note to see its place in the text. Press **Edit**, or double-click, to change one. Status, checks, synopsis and versions are in the **Details** tab. Printed notes are still at the end of each chapter.
+- **Notes travel with their text into another chapter.** Cut text brings its notes; copied text gets copies of them. Sources, pages and comments are kept, and undo puts them back.
+- **Fixed:** a note number at the very end of pasted text was lost, leaving its note "unused".
+- **Copied text gets its own notes**, so no number is used twice in a chapter.
+- **Import from ReTrail** recognises a title shortened with dots, and a web page kept as another type of source. A book or article with several entries in ReTrail comes in as one source, and its pages are offered when you cite it.
+- **Check for copies** on the Sources screen lists sources that look like the same one twice. Choose which to keep, or say they are different. Notes stay linked.
+- **Link notes to sources** uses a source you already have, rather than suggesting a second copy, and no longer mistakes a full note with a long title for a short one.
 
 ### New in 0.8.0 (every source from ReTrail)
 - **Import from ReTrail** now brings in records as well as references: certificates, parish and chapel registers, census returns, newspapers, letters, wills, photographs and the rest. Needs the file from ReTrail 0.33.0 or later. The file from ReTrail 0.32.0 still works.

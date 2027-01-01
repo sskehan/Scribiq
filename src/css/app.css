@@ -502,3 +502,30 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .rt-new { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-bottom: 1px solid var(--line-2); font-size: 14px; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rt-two { grid-template-columns: 1fr; } }
 .sf-wide { grid-column: 1 / -1; }
+
+/* ---------- v0.8.1: notes beside the text; checking for copies ---------- */
+#inspector { padding: 0; gap: 0; overflow: hidden; }
+.side-tabs { display: flex; flex-shrink: 0; border-bottom: 1px solid var(--line); background: #FBFAF7; }
+.side-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 8px; border: none; border-bottom: 3px solid transparent; background: none; font: 600 14px var(--ui); color: #6B6F76; cursor: pointer; }
+.side-tabs button[aria-selected="true"] { color: #1F3A5F; border-bottom-color: #1F3A5F; }
+.side-tabs button:focus-visible { outline: 2px solid #1F3A5F; outline-offset: -3px; }
+.side-tabs .chip { margin: 0; }
+.side-tabs .flag:not(.red):not(.amber) { display: none; }
+#side-notes, #side-details { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; }
+#side-details { display: flex; flex-direction: column; gap: 18px; }
+#side-details.hidden { display: none; }
+#notes-area { margin: 0; border: none; padding: 0 0 50vh; }
+#notes-list .note { position: relative; margin: 0 0 4px; gap: 4px; border-left: 3px solid transparent; }
+#notes-list .note:hover { background: #ECE8E0; }
+#notes-list .note.inview { background: #fff; border-left-color: #1F3A5F; }
+#notes-list .note .n { min-width: 24px; }
+#notes-list .note .txt { overflow-wrap: anywhere; line-height: 1.5; }
+#notes-list .note .tools { position: absolute; top: 4px; right: 4px; padding: 2px; border-radius: 8px; background: #fff; box-shadow: 0 1px 5px rgba(30,30,20,.2); pointer-events: none; }
+#notes-list .note:hover .tools, #notes-list .note:focus-within .tools { pointer-events: auto; }
+#notes-list .draftnote, #notes-list .unused { flex-wrap: wrap; }
+#notes-list .draftnote .tools, #notes-list .unused .tools { position: static; flex-basis: 100%; opacity: 1; padding: 0 0 2px 30px; background: none; box-shadow: none; pointer-events: auto; }
+#notes-list .unused { background: var(--amber-l); }
+.sv-copies { margin: 12px 20px; }
+.nd-pages { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.side-tabs .flag { width: 9px; height: 9px; border-radius: 50%; }
+@media (max-width: 1300px) { #page { padding: 40px 44px 60px; } }

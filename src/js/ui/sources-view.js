@@ -8,6 +8,8 @@ import { sourceLabel, citeSource, end } from '../cite/chicago.js';
 import { TYPES, TYPE, FIELDS, missingFields } from '../cite/types.js';
 import { parseZoteroExport } from '../cite/zotero.js';
 import { retrailImport } from './retrail-import.js';
+import { copiesDialog } from './copies-dialog.js';
+import { likelyCopies } from '../cite/copies.js';
 import { wouldTidy } from '../cite/tidy.js';
 import { evidencePanel, transcriptionsPanel } from './evidence.js';
 import { countStatuses } from '../cite/render.js';
@@ -43,6 +45,7 @@ export function createSourcesView(ctx) {
         <button class="btn" id="sv-versions">Versions</button>
         <button class="btn primary" id="sv-new">New source</button>
       </div>
+      <div id="sv-copies"></div>
       <div class="sv-body">
         <div class="sv-list">
           <div class="sv-filters">
@@ -57,6 +60,11 @@ export function createSourcesView(ctx) {
     {
       const tot = book.order.map((id) => countStatuses(book.chapter(id))).reduce((a, c) => ({ l: a.l + c.linked + c.comment, t: a.t + c.linked + c.comment + c.draft }), { l: 0, t: 0 });
       $('#sv-progress', root).textContent = tot.t ? `Notes linked: ${tot.l} of ${tot.t}` : '';
+    }
+    const copies = likelyCopies(lib, use).length;
+    if (copies) {
+      $('#sv-copies', root).innerHTML = `<div class="hint sv-copies"><span><b>${copies} pair${copies === 1 ? '' : 's'} of sources look${copies === 1 ? 's' : ''} like the same source twice.</b> Merging them keeps your notes linked.</span><button class="btn small primary" id="sv-cp">Check for copies</button></div>`;
+      $('#sv-cp', root).addEventListener('click', () => copiesDialog(ctx).then((done) => { if (done) { selected = null; ctx.refresh(); render(); } }));
     }
     $('#sv-new', root).addEventListener('click', async () => { const id = await newSourceDialog(book); if (id) { await book.saveSources(); selected = id; render(); } });
     $('#sv-convert', root).addEventListener('click', () => ctx.openConvert(null));
@@ -255,7 +263,7 @@ export async function sourceCheck(ctx) {
   const notCited = lib.all().filter((s) => !use.has(s.id));
   const missing = lib.all().filter((s) => missingFields(s).length);
   const typed = lib.all().filter((s) => s.type === 'other');
-  const dupes = lib.possibleDuplicates();
+  const dupes = likelyCopies(lib, use).map((p) => [p.a, p.b]);
   const variants = lib.spellingVariants();
   const untidy = lib.all().filter((s) => wouldTidy(s, book.house));
   sec.push('<h3>Sources</h3>');
@@ -263,7 +271,7 @@ export async function sourceCheck(ctx) {
   sec.push(`<details ${notCited.length ? '' : 'open'}><summary>${notCited.length} not cited anywhere</summary>${list(notCited, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
   sec.push(`<details><summary>${missing.length} with details missing</summary>${list(missing, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button> <span class="help">needs ${missingFields(s).map((k) => FIELDS[k].label.toLowerCase()).join(', ')}</span></div>`)}</details>`);
   sec.push(`<details><summary>${typed.length} typed by hand (not built from fields)</summary>${list(typed, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
-  sec.push(`<details ${dupes.length ? 'open' : ''}><summary>${dupes.length} possible duplicate${dupes.length === 1 ? '' : 's'}</summary>${list(dupes, ([a, b]) => `<div class="chk-src"><button class="link" data-src="${a.id}">${escapeHtml(sourceLabel(a).text)}</button> and <button class="link" data-src="${b.id}">${escapeHtml(sourceLabel(b).text)}</button></div>`)}</details>`);
+  sec.push(`<details ${dupes.length ? 'open' : ''}><summary>${dupes.length} likely cop${dupes.length === 1 ? 'y' : 'ies'} of the same source ${dupes.length ? '<button class="btn small" id="chk-copies">Check for copies</button>' : ''}</summary>${list(dupes, ([a, b]) => `<div class="chk-src"><button class="link" data-src="${a.id}">${escapeHtml(sourceLabel(a).text)}</button> and <button class="link" data-src="${b.id}">${escapeHtml(sourceLabel(b).text)}</button></div>`)}</details>`);
   sec.push(`<details ${untidy.length ? 'open' : ''}><summary>${untidy.length} not yet in house style ${untidy.length ? '<button class="btn small" id="chk-tidy">Tidy all</button>' : ''}</summary>${list(untidy, (s) => `<div class="chk-src"><button class="link" data-src="${s.id}">${escapeHtml(sourceLabel(s).text)}</button></div>`)}</details>`);
   sec.push(`<details ${variants.length ? 'open' : ''}><summary>${variants.length} name${variants.length === 1 ? '' : 's'} spelled more than one way</summary>${variants.map((v, i) => `<div class="chk-src"><span class="help">${escapeHtml(FIELDS[v.field].label)}:</span> ${v.values.map((x) => `“${escapeHtml(x)}”`).join(' / ')} <button class="btn small" data-var="${i}">Make them the same</button></div>`).join('')}</details>`);
 
@@ -282,6 +290,8 @@ export async function sourceCheck(ctx) {
       if (fa) fa.addEventListener('click', () => applyFix(cc.sources.flatMap((x, i) => x.items.map((it, j) => (it.fix ? [i, j] : null)).filter(Boolean))));
       for (const b of bd.querySelectorAll('[data-link]')) b.addEventListener('click', () => { close(null); ctx.openConvert(b.dataset.link); });
       for (const b of bd.querySelectorAll('[data-src]')) b.addEventListener('click', () => { close(null); ctx.showSource(b.dataset.src); });
+      const cb = bd.querySelector('#chk-copies');
+      if (cb) cb.addEventListener('click', (e) => { e.preventDefault(); close(null); copiesDialog(ctx).then((done) => { if (done) ctx.refresh(); }); });
       const tb = bd.querySelector('#chk-tidy');
       if (tb) tb.addEventListener('click', async (e) => {
         e.preventDefault();

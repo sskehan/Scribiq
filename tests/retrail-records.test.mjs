@@ -1,7 +1,7 @@
 // v0.8.0: ReTrail's records (certificates, registers, census, letters and the rest) as well as its references.
 //   node tests/retrail-records.test.mjs
 import fs from 'node:fs';
-import { parseRetrailFile, toSource, planImport, applyPlan, replacedFields } from '../src/js/cite/retrail.js';
+import { parseRetrailFile, toSource, planImport, applyPlan, replacedFields, pagesOf } from '../src/js/cite/retrail.js';
 import { SourceLibrary } from '../src/js/cite/library.js';
 import { tidyFields } from '../src/js/cite/tidy.js';
 import { citeSource, bibEntry, end, sourceLabel } from '../src/js/cite/chicago.js';
@@ -37,7 +37,7 @@ const later = copy(file.references); { const r = later.find((x) => x.item?.gro?.
 lib.update('m46', 'vital', { ...m46.fields, fullNote: 'My own words' }); rows = planImport(lib, later); ok('wording changed in both: asked', by('m46').status === 'both'); const noWords = { ...lib.get('m46').fields }; delete noWords.fullNote; ok('emptied: Scribiq words it itself', pl(citeSource({ type: 'vital', fields: noWords }, 'full')).includes('March quarter 1846, vol. 9, p. 555'));
 ok('typed wording of an old source never survives a replacement by a worded book', !replacedFields({ type: 'other', fields: { fullNote: 'old', shortNote: 'old' } }, { type: 'book', fields: { title: 'T' } }).fields.fullNote);
 // Everything in, twice. One reference is also a record.
-lib = newLib(); rows = planImport(lib, file.references); ok('the same book as record and reference is pointed out, once', rows.filter((r) => r.twin).length === 1); applyPlan(lib, rows, new Map(rows.map((r) => [r.ref.id, 'add']))); const size = lib.size; rows = planImport(lib, file.references); ok('twice: nothing to do', size === file.references.length && rows.every((r) => r.status === 'here')); ok('a book’s page is kept for its notes', [...lib.items.values()].some((s) => s.retrail.page === '151'));
+lib = newLib(); rows = planImport(lib, file.references); ok('the same book as record and reference comes in once', rows.length === file.references.length - 1 && rows.filter((r) => r.also.length).length === 1 && !rows.some((r) => r.twin)); applyPlan(lib, rows, new Map(rows.map((r) => [r.ref.id, 'add']))); const size = lib.size; rows = planImport(lib, file.references); ok('twice: nothing to do', size === file.references.length - 1 && rows.every((r) => r.status === 'here')); ok('a book’s page is kept for its notes', [...lib.items.values()].some((s) => pagesOf(s).join() === '151'));
 ok('every type is a real one', [...lib.items.values()].every((s) => TYPE[s.type]));
 // The file from ReTrail v0.32.0 still works, and bad ones are refused.
 ok('format 1 still read', parseRetrailFile(fs.readFileSync(new URL('./fixtures/retrail-references.json', import.meta.url), 'utf8')).references.length > 20);

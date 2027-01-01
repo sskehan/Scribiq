@@ -8,6 +8,7 @@ import { sourceForm } from './source-form.js';
 import { suggestForChapter } from '../cite/parse-note.js';
 import { buildClaudePrompt, parseClaudeReply } from '../cite/claude-convert.js';
 import { materialise, previewNote, applyNote } from '../cite/apply.js';
+import { useLibrary } from '../cite/copies.js';
 import { renderChapterNotes } from '../cite/render.js';
 import { sourceLabel } from '../cite/chicago.js';
 import { wordDiff, htmlToMarked } from '../cite/textutil.js';
@@ -134,6 +135,9 @@ async function review(ctx, chs, proposal, messages, via, saved = null) {
   const chOf = new Map();
   for (const ch of chs) for (const n of ch.notes) chOf.set(n.id, ch);
   let snapped = false;
+  // A suggested source that is already in the library is cited from there, not added again.
+  const had = useLibrary(proposal, lib, (ref) => ((saved && saved.mapped) || {})[ref]);
+  if (had) messages = [...messages, `${had} suggested source${had === 1 ? ' is' : 's are'} already in your library, so the library’s ${had === 1 ? 'one is' : 'ones are'} used. Check the wording below before you confirm.`];
 
   const renderAll = () => {
     // A copy of each chapter with every still-open proposal applied, so full/short forms are exact.

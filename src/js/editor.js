@@ -1,4 +1,4 @@
-// The chapter editor: title, text, and the chapter's notes underneath.
+// The chapter editor: title, text, and the chapter's notes in the panel beside it.
 // Stored HTML is kept to a small, predictable set of tags so the Word export,
 // the checks and later stages can rely on it.
 
@@ -89,9 +89,15 @@ export function cleanInline(el, opt = {}) { return inlineHtml(el, opt).trim(); }
 // ---------------------------------------------------------------------------
 
 export class ChapterEditor {
-  constructor(pageEl, { onChange, onFirstChange, onNotesChanged, confirm, getBook, editNote, onAnchor }) {
+  constructor(pageEl, { notesPanel, scroller, showNotes, onMoved, onChange, onFirstChange, onNotesChanged, confirm, getBook, editNote, onAnchor }) {
     this.onAnchor = onAnchor || (() => {});
     this.page = pageEl;
+    this.notesPanel = notesPanel; // the scrolling panel that holds #notes-area
+    this.scroller = scroller;
+    this.showNotes = showNotes || (() => true); // opens the Notes tab; false when the panel is hidden (Focus mode)
+    this.onMoved = onMoved || (() => {});
+    this.quietUntil = 0;
+    if (scroller) scroller.addEventListener('scroll', () => this.followText());
     this.getBook = getBook || (() => null);
     this.editNote = editNote || (() => {});
     this.confirm = confirm || (async () => true);
@@ -112,16 +118,14 @@ export class ChapterEditor {
       ${hint || ''}
       <div class="chap-label">${isChapter ? `CHAPTER ${ch.number ?? ''}` : 'FRONT MATTER'}</div>
       <input id="title" aria-label="Chapter title" spellcheck="true" lang="en-AU">
-      <div id="body" class="manuscript" contenteditable="true" spellcheck="true" lang="en-AU" aria-label="Chapter text"></div>
-      <section id="notes-area" aria-label="Notes">
-        <h3>Notes <span class="chip grey" id="notes-count"></span></h3>
-        <div id="notes-list"></div>
-        <div class="notes-ed" id="notes-ed"></div>
-      </section>`;
+      <div id="body" class="manuscript" contenteditable="true" spellcheck="true" lang="en-AU" aria-label="Chapter text"></div>`;
+    this.notesPanel.querySelector('#notes-area').innerHTML = '<div id="notes-list"></div><div class="notes-ed" id="notes-ed"></div>';
+    this.notesPanel.scrollTop = 0;
+    this.movedIn = new Map(); // notes that came with text from another chapter: id -> { from: chapter id, note }
     this.titleEl = this.page.querySelector('#title');
     this.body = this.page.querySelector('#body');
-    this.notesList = this.page.querySelector('#notes-list');
-    this.notesEd = this.page.querySelector('#notes-ed');
+    this.notesList = this.notesPanel.querySelector('#notes-list');
+    this.notesEd = this.notesPanel.querySelector('#notes-ed');
     this.titleEl.value = ch.title || '';
     this.body.innerHTML = ch.html && ch.html.trim() ? ch.html : '<p><br></p>';
     for (const s of this.body.querySelectorAll('sup.nref')) s.setAttribute('contenteditable', 'false');
@@ -202,7 +206,8 @@ export class ChapterEditor {
   recordNow() {
     clearTimeout(this.histTimer);
     if (!this.body) return;
-    const state = { html: this.body.innerHTML, notes: JSON.stringify(this.ch.notes || []), caret: this.caretOffset() };
+    // (the browser adds empty style="" marks after a paste; they aren't a change)
+    const state = { html: this.body.innerHTML.replace(/ style=""/g, ''), notes: JSON.stringify(this.ch.notes || []), caret: this.caretOffset() };
     const cur = this.hist[this.hpos];
     if (cur && cur.html === state.html && cur.notes === state.notes) { cur.caret = state.caret; return; }
     this.hist = this.hist.slice(0, this.hpos + 1);
@@ -217,6 +222,7 @@ export class ChapterEditor {
     const then = JSON.parse(state.notes);
     const now = new Map((this.ch.notes || []).map((n) => [n.id, n]));
     this.ch.notes = then.map((n) => now.get(n.id) || n);
+    this.syncMoved();
     this.body.focus();
     this.setCaret(state.caret);
     this.noteSig = '';
@@ -254,17 +260,18 @@ export class ChapterEditor {
         const n = o.number.get(id);
         s.setAttribute('data-num', n ? String(n) : '?');
         s.classList.toggle('broken', !n);
-        s.title = n ? `Note ${n}: click to see it` : 'This note was deleted';
+        s.title = n ? `Note ${n}` : 'This note was deleted';
       }
     }
     const book = this.getBook();
     const rendered = book ? renderChapterNotes(ch, book.lib, book.citeOpts).notes : new Map();
     const sig = o.order.join(',') + '|' + o.unused.map((n) => n.id).join(',') + '|' + ch.notes.length + '|' +
       [...rendered.values()].map((r) => (r.status === 'draft' ? 'd' : r.status + r.html)).join('~');
-    this.page.querySelector('#notes-count').textContent = `${o.order.length}${o.unused.length ? ` + ${o.unused.length} unused` : ''}`;
+    document.querySelector('#notes-count').textContent = `${o.order.length}${o.unused.length ? ` + ${o.unused.length} unused` : ''}`;
     if (!force && sig === this.noteSig) return;
     this.noteSig = sig;
     const byId = new Map(ch.notes.map((n) => [n.id, n]));
+    const keepScroll = this.notesPanel.scrollTop;
     const rows = [
       ...o.order.map((id, i) => ({ n: byId.get(id), num: i + 1, used: true })),
       ...o.unused.map((n) => ({ n, num: null, used: false })),
@@ -281,7 +288,7 @@ export class ChapterEditor {
       row.innerHTML = `
         <span class="n" title="${r.used ? 'Show where this note is in the text' : 'Not referenced in the text'}">${r.used ? r.num + '.' : '—'}</span>
         <div class="txtwrap">
-          ${linked ? `<div class="txt rendered" tabindex="0" title="Click to edit this note"></div>` : '<div class="txt" contenteditable="true" spellcheck="true" lang="en-AU"></div>'}
+          ${linked ? `<div class="txt rendered" tabindex="0" title="Click to see it in the text. Double-click to change it."></div>` : '<div class="txt" contenteditable="true" spellcheck="true" lang="en-AU"></div>'}
           ${linked ? '' : '<div class="note-state">Not yet linked to a source</div>'}
           ${r.n.editorial ? `<div class="note-ed">${r.n.editorial}</div>` : ''}
         </div>
@@ -293,7 +300,8 @@ export class ChapterEditor {
       const txt = row.querySelector('.txt');
       txt.innerHTML = linked ? info.html : (r.n.html || '');
       if (linked) {
-        txt.addEventListener('click', () => this.editNote(r.n.id));
+        txt.addEventListener('click', () => { if (r.used) { if (!String(getSelection())) this.goToRef(r.n.id); } else this.editNote(r.n.id); });
+        txt.addEventListener('dblclick', () => this.editNote(r.n.id));
         txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.editNote(r.n.id); });
       } else {
         txt.addEventListener('input', () => {
@@ -318,6 +326,8 @@ export class ChapterEditor {
       if (place) place.addEventListener('click', () => this.placeNote(r.n.id));
       this.notesList.appendChild(row);
     }
+    this.notesPanel.scrollTop = keepScroll;
+    this.markVisible();
     if (focusId) {
       const el = this.notesList.querySelector(`.note[data-id="${focusId}"] .txt`);
       if (el) { el.focus(); const s = getSelection(); s.selectAllChildren(el); s.collapseToEnd(); }
@@ -389,7 +399,31 @@ export class ChapterEditor {
     this.recordNow();
   }
 
+  // The notes for the lines on screen are marked, and the panel keeps up as you scroll.
+  visibleNotes() {
+    if (!this.scroller || !this.body) return [];
+    const box = this.scroller.getBoundingClientRect();
+    return [...this.body.querySelectorAll('sup.nref[data-note]')].filter((s) => { const r = s.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; }).map((s) => s.getAttribute('data-note'));
+  }
+  markVisible() {
+    const ids = new Set(this.visibleNotes());
+    for (const el of this.notesList.querySelectorAll('.note')) el.classList.toggle('inview', ids.has(el.dataset.id));
+    return ids;
+  }
+  followText() {
+    if (this.following) return;
+    this.following = requestAnimationFrame(() => {
+      this.following = 0;
+      if (!this.notesList || !this.notesList.isConnected || !this.notesPanel.clientHeight) return;
+      const ids = this.markVisible();
+      const busy = Date.now() < this.quietUntil || this.notesPanel.contains(document.activeElement) && document.activeElement.isContentEditable;
+      const first = !busy && [...this.notesList.querySelectorAll('.note')].find((el) => ids.has(el.dataset.id));
+      if (first) this.notesPanel.scrollTop += first.getBoundingClientRect().top - this.notesPanel.getBoundingClientRect().top - 10;
+    });
+  }
+
   goToNote(id) {
+    if (!this.showNotes()) { if (this.ch.notes.some((n) => n.id === id)) this.editNote(id); return; }
     const el = this.notesList.querySelector(`.note[data-id="${attrEsc(id || '')}"]`);
     if (!el) return;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -399,6 +433,7 @@ export class ChapterEditor {
   goToRef(id) {
     const el = this.body.querySelector(`sup.nref[data-note="${attrEsc(id)}"]`);
     if (!el) return;
+    this.quietUntil = Date.now() + 1200; // the note just pressed stays where it is
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400);
   }
@@ -496,23 +531,78 @@ export class ChapterEditor {
     }
   }
 
+  // ---------- notes that travel with their text ----------
+  // Pasted text from another chapter brings its notes: moved if the text was cut, copied if it was copied.
+  // Every number in the text has a note of its own, so a copy inside one chapter gets its own note too.
+  adoptNotes(root) {
+    const book = this.getBook();
+    const sel = getSelection();
+    const range = sel.rangeCount && this.body.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+    const inText = new Set([...this.body.querySelectorAll('sup.nref[data-note]')].filter((s) => !(range && !range.collapsed && range.intersectsNode(s))).map((s) => s.getAttribute('data-note')));
+    const mine = new Map(this.ch.notes.map((n) => [n.id, n]));
+    const done = { moved: 0, copied: 0, lost: 0, from: new Set() };
+    const copyOf = (n) => { const c = JSON.parse(JSON.stringify(n)); c.id = newId('n'); return c; };
+    for (const s of root.querySelectorAll('sup.nref[data-note]')) {
+      const id = s.getAttribute('data-note');
+      if (mine.has(id)) {
+        if (inText.has(id)) { const c = copyOf(mine.get(id)); this.ch.notes.push(c); s.setAttribute('data-note', c.id); done.copied++; } else inText.add(id);
+        continue;
+      }
+      const from = book && book.order.map((x) => book.chapter(x)).find((c) => c !== this.ch && (c.notes || []).some((n) => n.id === id));
+      if (!from) { done.lost++; continue; }
+      const note = from.notes.find((n) => n.id === id);
+      const c = copyOf(note);
+      this.ch.notes.push(c);
+      s.setAttribute('data-note', c.id);
+      inText.add(c.id);
+      done.from.add(from);
+      if (String(from.html || '').includes(`data-note="${id}"`)) { done.copied++; continue; }
+      if (!this.movedIn.size || ![...this.movedIn.values()].some((m) => m.from === from.id)) book.snapshot(from.id, 'before moving notes').catch(() => {});
+      from.notes = from.notes.filter((n) => n.id !== id);
+      this.movedIn.set(c.id, { from: from.id, note });
+      book.touch(from.id);
+      done.moved++;
+    }
+    return done;
+  }
+  // After undo or redo: a note is in this chapter or back in the one it came from, never in neither.
+  syncMoved() {
+    const book = this.getBook();
+    const here = new Set(this.ch.notes.map((n) => n.id));
+    for (const [id, m] of this.movedIn) {
+      const from = book && book.chapter(m.from);
+      if (!from) continue;
+      const there = from.notes.some((n) => n.id === m.note.id);
+      if (here.has(id) && there && !String(from.html || '').includes(`data-note="${m.note.id}"`)) { from.notes = from.notes.filter((n) => n.id !== m.note.id); book.touch(from.id); }
+      if (!here.has(id) && !there) { from.notes.push(m.note); book.touch(from.id); }
+    }
+  }
+
   paste(e) {
     e.preventDefault();
+    this.recordNow();
     const html = e.clipboardData.getData('text/html');
     const text = e.clipboardData.getData('text/plain');
-    const known = new Set(this.ch.notes.map((n) => n.id));
     let out = '';
+    let notes = null;
     if (html) {
       const doc = new DOMParser().parseFromString(html, 'text/html');
+      this.first();
+      notes = this.adoptNotes(doc.body);
+      const known = new Set(this.ch.notes.map((n) => n.id));
       const blocks = cleanBlocks(doc.body, { known });
       out = blocks.length === 1 && blocks[0].startsWith('<p>') ? blocks[0].slice(3, -4) : blocks.join('');
     } else if (text) {
       const paras = text.replace(/\r/g, '').split(/\n\s*\n|\n/).map((t) => t.trim()).filter(Boolean);
       out = paras.length === 1 ? escapeHtml(paras[0]) : paras.map((t) => `<p>${escapeHtml(t)}</p>`).join('');
     }
+    // Marked as fixed first: the browser throws away an empty number at the end of pasted text otherwise.
+    out = out.replace(/<sup class="nref/g, '<sup contenteditable="false" class="nref');
     if (out) document.execCommand('insertHTML', false, out);
     for (const s of this.body.querySelectorAll('sup.nref')) s.setAttribute('contenteditable', 'false');
     this.bodyChanged();
+    this.recordNow();
+    if (notes && (notes.from.size || notes.lost)) this.onMoved(notes);
   }
 
   subheadings() {

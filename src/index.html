@@ -65,7 +65,14 @@
     </main>
 
     <div class="splitter" id="split-right" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drag to resize the details panel" title="Drag to resize (double-click to reset)"></div>
-    <aside id="inspector" aria-label="Chapter details"></aside>
+    <aside id="inspector" aria-label="Notes and chapter details">
+      <div class="side-tabs" role="tablist">
+        <button role="tab" id="tab-notes" aria-controls="side-notes">Notes <span class="chip grey" id="notes-count"></span></button>
+        <button role="tab" id="tab-details" aria-controls="side-details">Details <span class="flag" id="details-flag"></span></button>
+      </div>
+      <div id="side-notes" role="tabpanel" aria-labelledby="tab-notes"><div id="i-link"></div><section id="notes-area" aria-label="Notes"></section></div>
+      <div id="side-details" class="hidden" role="tabpanel" aria-labelledby="tab-details"></div>
+    </aside>
     <section id="sources-view" class="hidden" aria-label="Sources"></section>
     <section id="voice-view" class="hidden" aria-label="Voice guide"></section>
     <section id="family-view" class="hidden" aria-label="Family"></section>

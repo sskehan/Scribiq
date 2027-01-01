@@ -23,7 +23,7 @@ import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -133,16 +133,37 @@ function renderBinder() {
 
 const labelFor = (ch) => (ch.kind === 'chapter' ? `CHAPTER ${ch.number}` : 'FRONT MATTER');
 
-// ---------------------------------------------------------------- inspector
+// ---------------------------------------------------------------- side panel: Notes and Details
+function showTab(name) {
+  const notes = name !== 'details';
+  $('#side-notes').classList.toggle('hidden', !notes);
+  $('#side-details').classList.toggle('hidden', notes);
+  $('#tab-notes').setAttribute('aria-selected', String(notes));
+  $('#tab-details').setAttribute('aria-selected', String(!notes));
+  localStorage.setItem('scribiq.sidetab', notes ? 'notes' : 'details');
+  if (notes && app.editor && app.editor.body) app.editor.followText();
+}
+
+// The chapter's checks, and a dot on the Details tab when there is something to fix.
+function drawIssues() {
+  const ch = app.book.chapter(app.currentId);
+  const box = $('#i-issues');
+  if (!ch || !box) return;
+  const issues = chapterIssues(ch, app.book.lib);
+  box.innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
+  const lvl = ['red', 'amber'].find((l) => issues.some((i) => i.level === l)) || '';
+  $('#details-flag').className = `flag ${lvl}`;
+  $('#details-flag').title = lvl ? 'Something to check in this chapter' : '';
+}
+
 async function renderInspector() {
   const ch = app.book.chapter(app.currentId);
-  const el = $('#inspector');
+  const el = $('#side-details');
   if (!ch) { el.innerHTML = ''; return; }
-  const issues = chapterIssues(ch, app.book.lib);
   el.innerHTML = `
     <div class="field"><label for="i-status">Status</label>
       <select id="i-status">${['Draft', 'Revised', 'Final'].map((s) => `<option ${ch.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-    <div><p class="cap">Checks</p><div id="i-link"></div><div id="i-issues">${issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>'}</div></div>
+    <div><p class="cap">Checks</p><div id="i-issues"></div></div>
     <div id="i-voice"></div>
     <div id="i-people"></div>
     <div id="i-quotes"></div>
@@ -158,6 +179,7 @@ async function renderInspector() {
     </div>
     <div><p class="cap">Versions of this chapter</p><div id="i-vers"><p class="help">Loading…</p></div></div>`;
   const touch = () => { app.book.touch(ch.id); scheduleSave(); };
+  drawIssues();
   drawLinkButton();
   drawVoiceBox();
   drawPeopleBox();
@@ -318,7 +340,7 @@ const viewCtx = {
   openChapterAtNote: (chId, noteId) => {
     showView('write');
     openChapter(chId);
-    if (noteId) setTimeout(() => app.editor.goToNote(noteId), 60);
+    if (noteId) setTimeout(() => { app.editor.goToRef(noteId); app.editor.goToNote(noteId); }, 60);
   },
   openConvert: (chId) => openConvert(viewCtx, chId || app.currentId),
   showSource: (id) => { showView('sources'); sourcesView.select(id); },
@@ -379,8 +401,7 @@ function refreshAll() {
   renderBinder();
   const ch = app.book.chapter(app.currentId);
   if (ch && $('#i-issues')) {
-    const issues = chapterIssues(ch, app.book.lib);
-    $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
+    drawIssues();
     drawLinkButton();
     drawVoiceBox();
     drawQuoteCheck();
@@ -404,6 +425,7 @@ async function editNote(id, isNew = false) {
   }
   if (app.book.lib.dirty) await app.book.saveSources();
   refreshAll();
+  if (saved && !document.body.classList.contains('simple')) app.editor.goToNote(id);
 }
 
 // ---------------------------------------------------------------- editor
@@ -416,8 +438,7 @@ const refreshSide = debounce(() => {
   renderBinder();
   const ch = app.book.chapter(app.currentId);
   if (ch && $('#i-issues')) {
-    const issues = chapterIssues(ch, app.book.lib);
-    $('#i-issues').innerHTML = issues.length ? issues.map((i) => `<div class="issue ${i.level}">${escapeHtml(i.text)}</div>`).join('') : '<div class="issue ok">No problems found</div>';
+    drawIssues();
     drawLinkButton();
     drawVoiceBox();
     drawQuoteCheck();
@@ -437,7 +458,7 @@ function renderWordbar() {
 
 function hintHtml() {
   if (localStorage.getItem('scribiq.hint.editor')) return '';
-  return `<div class="hint" id="hint-editor"><span>Everything saves as you type, and earlier versions are kept automatically (see <b>Versions</b> on the right). Click a note number to jump to the note.</span><button class="btn small" id="hint-ok">Got it</button></div>`;
+  return `<div class="hint" id="hint-editor"><span>Everything saves as you type, and earlier versions are kept automatically (see <b>Details</b> on the right). Your notes are on the right: click a number to see its note, or a note to see its place in the text.</span><button class="btn small" id="hint-ok">Got it</button></div>`;
 }
 
 function openChapter(id) {
@@ -463,7 +484,10 @@ function showEmpty() {
     <p><button class="btn primary big" id="e-import">Import Word draft</button> <button class="btn big" id="e-add">Add a chapter</button></p></div>`;
   $('#e-import').addEventListener('click', startImport);
   $('#e-add').addEventListener('click', addChapter);
-  $('#inspector').innerHTML = '';
+  $('#side-details').innerHTML = '';
+  $('#notes-area').innerHTML = '';
+  $('#i-link').innerHTML = '';
+  $('#notes-count').textContent = '';
   $('#wordbar').innerHTML = '';
   if (app.book) renderBinder();
 }
@@ -761,15 +785,16 @@ function openHelp() {
     title: 'Quick guide', wide: false,
     body: `
     <p><b>Saving.</b> There is no Save button. Your writing saves about a second after you stop typing. The pill at the top right says <i>Saved</i>, and turns red if anything goes wrong.</p>
-    <p><b>Versions.</b> Every chapter keeps earlier versions: when you start editing it, every ${app.book.meta.settings.snapshotEveryMins} minutes while you write, and whenever you press <b>Save version</b>. Open one from <b>Versions</b> on the right to compare or restore.</p>
+    <p><b>Versions.</b> Every chapter keeps earlier versions: when you start editing it, every ${app.book.meta.settings.snapshotEveryMins} minutes while you write, and whenever you press <b>Save version</b>. Open one from <b>Details</b> on the right to compare or restore.</p>
     <p><b>Backups.</b> The whole book is copied to your backup folder (e.g. the QNAP) every hour while you work and when you close Scribiq. <b>Back up now</b> does it straight away. Settings › Restore brings back any backup as a separate copy.</p>
-    <p><b>Notes.</b> Put the cursor where a note belongs and press <b>Add note</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>). Numbers follow reading order automatically. Click a number to jump between text and note.</p>
+    <p><b>Notes.</b> Put the cursor where a note belongs and press <b>Add note</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>). Numbers follow reading order automatically. Your notes are in the <b>Notes</b> tab on the right and keep up as you scroll. Click a number to see its note, or a note to see its place in the text. Press <b>Edit</b>, or double-click a note, to change it.</p>
+    <p><b>Moving text.</b> Cut and paste text anywhere, including into another chapter. Its notes go with it, and every note is renumbered.</p>
     <p><b>Sources.</b> Every note can point to sources in your library (<b>Sources</b> at the top). Scribiq writes the note in Chicago 18th style: a full note the first time a source is cited in a chapter, a shortened note after that. Correct a source once and every note using it updates.</p>
     <p><b>Citing a source.</b> Press <b>Add note</b>, choose the source, type the page and press <kbd>Enter</kbd>. Sources already used in the chapter are at the top of the list.</p>
-    <p><b>Sources from ReTrail.</b> In ReTrail, open Records and press <b>Save for Scribiq</b>. Here, open <b>Sources</b> and press <b>Import from ReTrail</b>. You see what is new, and are asked before anything is replaced.</p>
+    <p><b>Sources from ReTrail.</b> In ReTrail, open Records and press <b>Save for Scribiq</b>. Here, open <b>Sources</b> and press <b>Import from ReTrail</b>. You see what is new, and are asked before anything is replaced. If the Sources screen says two sources look the same, press <b>Check for copies</b>.</p>
     <p><b>Linking your draft's notes.</b> Press <b>Link notes to sources</b> (right-hand panel, or on the Sources screen). Choose <b>Ask Claude</b> to have Claude read a chapter's notes (copy, paste into your Claude project, paste the reply back), or the offline suggestions. Every note is shown beside your draft before you confirm it.</p>
     <p><b>Inference.</b> Select words that are your interpretation and press <b>Inference</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>). Nothing changes in print; Scribiq checks the sentence carries a word like <i>probably</i>, <i>perhaps</i> or <i>it seems</i>, so the reader can tell.</p>
-    <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Quotations</b> on the right.</p>
+    <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Details</b> on the right.</p>
     <p><b>Claude passes.</b> Press <b>Claude</b> in the toolbar, choose a pass (Flow, Human, AI check or Source check), copy, paste into a new chat in your Claude project, then paste the reply back. Every change is shown word by word with checks (lost notes, changed quotations, new names or numbers, US spelling, phrases you avoid). Only what you accept is merged, and a copy of the chapter is saved in Versions first.</p>
     <p><b>Voice guide.</b> <b>Voice</b> at the top holds your rules, style sheet, phrases to avoid and voice anchors (select a passage you like and press <b>Voice anchor</b>). Export the project pack to keep your Claude project in step.</p>
     <p><b>Editorial notes.</b> Amber boxes are your notes to yourself. They are never printed unless you export a draft copy.</p>
@@ -955,7 +980,7 @@ function showSetup() {
 // Drag the handles either side of the text to resize the chapter list and the details panel.
 const PANELS = {
   left: { el: '#binder', key: 'scribiq.w.left', def: 260, min: 180, max: 520 },
-  right: { el: '#inspector', key: 'scribiq.w.right', def: 310, min: 240, max: 560 },
+  right: { el: '#inspector', key: 'scribiq.w.right', def: 350, min: 260, max: 620 },
 };
 function setWidth(side, w) {
   const p = PANELS[side];
@@ -995,6 +1020,9 @@ function wireSplitters() {
 // ---------------------------------------------------------------- wiring
 function wire() {
   wireSplitters();
+  showTab(localStorage.getItem('scribiq.sidetab') || 'notes');
+  $('#tab-notes').addEventListener('click', () => showTab('notes'));
+  $('#tab-details').addEventListener('click', () => showTab('details'));
   $('#btn-add').innerHTML = ICONS.plus;
   $('#btn-settings').innerHTML = ICONS.gear;
   $('#btn-help').innerHTML = ICONS.help;
@@ -1035,6 +1063,15 @@ function wire() {
   });
 
   app.editor = new ChapterEditor($('#page'), {
+    notesPanel: $('#side-notes'),
+    scroller: $('#scroller'),
+    showNotes: () => { if (document.body.classList.contains('simple')) return false; showTab('notes'); return true; },
+    onMoved: ({ moved, copied, lost, from }) => {
+      const n = moved + copied;
+      const where = [...from].map((c) => (c.kind === 'chapter' ? `Chapter ${c.number}` : c.title)).join(' and ');
+      if (from.size) toast(`${n} note${n === 1 ? '' : 's'} ${moved ? 'moved' : 'copied'} with the text from ${where}.`, false, 5000);
+      if (lost) toast(`${lost} note number${lost === 1 ? '' : 's'} in that text ${lost === 1 ? 'has' : 'have'} no note in this book, so ${lost === 1 ? 'it was' : 'they were'} left out.`, true, 9000);
+    },
     onFirstChange: () => {
       const id = app.currentId;
       if (!app.sessionSnapped.has(id)) { app.sessionSnapped.add(id); app.lastSnapAt.set(id, Date.now()); app.book.snapshot(id, 'before editing').then(renderVersions).catch(() => {}); }

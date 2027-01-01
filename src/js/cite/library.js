@@ -95,6 +95,9 @@ export class SourceLibrary {
       const also = [...(into.retrailAlso || []), ...(from.retrailAlso || [])];
       if (from.retrail) { if (into.retrail) also.push(from.retrail.id); else into.retrail = from.retrail; }
       if (also.length) into.retrailAlso = [...new Set(also)];
+      // pages ReTrail has for either one
+      const pages = [...(into.retrailPages || []), ...(from.retrailPages || []), (from.retrail || {}).page].filter(Boolean);
+      if (pages.length) into.retrailPages = [...new Set(pages)];
     }
     for (const ch of chapters) {
       let hit = false;
@@ -132,6 +135,7 @@ export class SourceLibrary {
     return out;
   }
 
+  // Sources with exactly the same title and year. copies.js finds the ones that are only alike.
   possibleDuplicates() {
     const seen = new Map();
     const out = [];
