@@ -17,21 +17,22 @@ const T=[
  ['journal', {type:'journal',fields:{authors:'Satterfield, Susan',title:'Livy and the Pax Deum',container:'Classical Philology',volume:'111',issue:'2',date:'April 2016',pages:'165-176',doi:'10.1086/685810'}}, '170',
   'Susan Satterfield, “Livy and the Pax Deum,” *Classical Philology* 111, no. 2 (2016): 170, https://doi.org/10.1086/685810.','Satterfield, “Livy,” 170.','Satterfield, Susan. “Livy and the Pax Deum.” *Classical Philology* 111, no. 2 (2016): 165–76. https://doi.org/10.1086/685810.'],
  ['news', {type:'newspaper',fields:{authors:'Mead, Rebecca',title:'The Prophet of Dystopia',container:'New Yorker',date:'2017-04-17'}}, '43',
-  'Rebecca Mead, “The Prophet of Dystopia,” *New Yorker*, 17 April 2017, 43.','Mead, “Prophet of Dystopia,” 43.','(none)'],
+  'Rebecca Mead, “The Prophet of Dystopia,” *New Yorker*, 17 April 2017, p. 43.','Mead, “Prophet of Dystopia,” *New Yorker*, 17 April 2017, p. 43.','Mead, Rebecca. “The Prophet of Dystopia.” *New Yorker*, 17 April 2017.'],
  ['news unsigned', {type:'newspaper',fields:{title:'Wreck of the Albatross',container:'Argus',place:'Melbourne',date:'1869-06-23'}}, '',
-  '“Wreck of the Albatross,” *Argus* (Melbourne), 23 June 1869.','“Wreck of the Albatross.”','(none)'],
+  '“Wreck of the Albatross,” *Argus* (Melbourne), 23 June 1869.','“Wreck of the Albatross,” *Argus*, 23 June 1869.','“Wreck of the Albatross.” *Argus* (Melbourne), 23 June 1869.'],
  ['web', {type:'website',fields:{title:'Privacy Policy',container:'Privacy & Terms',publisher:'Google',modified:'2017-04-17',url:'https://policies.google.com/privacy',accessed:'2017-05-01'}}, '',
-  '“Privacy Policy,” Privacy & Terms, Google, last modified 17 April 2017, https://policies.google.com/privacy.','“Privacy Policy.”','Google. “Privacy Policy.” Privacy & Terms. Last modified 17 April 2017. https://policies.google.com/privacy.'],
+  '“Privacy Policy,” Privacy & Terms, Google, last modified 17 April 2017, https://policies.google.com/privacy.','“Privacy Policy.”','“Privacy Policy.” Privacy & Terms, Google. Last modified 17 April 2017. https://policies.google.com/privacy.'],
  ['web undated', {type:'website',fields:{title:'History of the Society',publisher:'Royal Humane Society of Australasia',url:'https://example.org/h',accessed:'2026-07-08'}}, '',
-  '“History of the Society,” Royal Humane Society of Australasia, accessed 8 July 2026, https://example.org/h.','“History of the Society.”','Royal Humane Society of Australasia. “History of the Society.” Accessed 8 July 2026. https://example.org/h.'],
+  '“History of the Society,” Royal Humane Society of Australasia, accessed 8 July 2026, https://example.org/h.','“History of the Society.”','“History of the Society.” Royal Humane Society of Australasia. Accessed 8 July 2026. https://example.org/h.'],
  ['thesis', {type:'thesis',fields:{authors:'Rutz, Cynthia Lillian',title:'King Lear and Its Folktale Analogues',degree:'PhD diss.',university:'University of Chicago',date:'2013'}}, '99-100',
   'Cynthia Lillian Rutz, “King Lear and Its Folktale Analogues” (PhD diss., University of Chicago, 2013), 99–100.','Rutz, “King Lear,” 99–100.','Rutz, Cynthia Lillian. “King Lear and Its Folktale Analogues.” PhD diss., University of Chicago, 2013.'],
  ['ship in title', {type:'book',fields:{authors:'Lubbock, Basil',title:'The Voyage of the *Albatross*',publisher:'Brown',date:'1922'}}, '',
   'Basil Lubbock, *The Voyage of the Albatross* (Brown, 1922).','Lubbock, *Voyage of the Albatross*.','Lubbock, Basil. *The Voyage of the Albatross*. Brown, 1922.'],
  ['quote in title', {type:'journal',fields:{authors:'Doe, Jane',title:'"No Instance like the Present": The Trial of Arthur Hodge',container:'Caribbean Quarterly',volume:'5',date:'1990'}}, '12',
-  'Jane Doe, “‘No Instance like the Present’: The Trial of Arthur Hodge,” *Caribbean Quarterly* 5 (1990): 12.','Doe, “‘No Instance,’” 12.','Doe, Jane. “‘No Instance like the Present’: The Trial of Arthur Hodge.” *Caribbean Quarterly* 5 (1990).'],
+  'Jane Doe, “‘No Instance like the Present’: The Trial of Arthur Hodge,” *Caribbean Quarterly* 5 (1990): 12.','Doe, “No Instance like the Present,” 12.','Doe, Jane. “‘No Instance like the Present’: The Trial of Arthur Hodge.” *Caribbean Quarterly* 5 (1990).'],
 ];
 let fails=0;
 for (const [name,s,l,n,sh,b] of T){ const r=[N(s,l),Sh(s,l),B(s)], e=[n,sh,b];
   r.forEach((x,i)=>{ if(x!==e[i]){fails++; console.log(`FAIL ${name} [${['note','short','bib'][i]}]\n  got: ${x}\n  exp: ${e[i]}`);} }); }
+if (fails) process.exitCode = 1;
 console.log('fails', fails, 'of', T.length*3);

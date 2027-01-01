@@ -41,6 +41,8 @@ export const FIELDS = {
   groYear:   { label: 'GRO index: year', kind: 'text' },
   groVol:    { label: 'GRO index: volume', kind: 'text', hint: 'e.g. 9 or 5b' },
   groPage:   { label: 'GRO index: page', kind: 'text' },
+  database:  { label: 'Database or online collection', kind: 'text', list: true, hint: 'e.g. Trove; ProQuest Ebook Central. For a book or journal it prints only when there is no web address.' },
+  newsKind:  { label: 'What it is', kind: 'select', options: [['', 'Article'], ['letter', 'Letter to the editor']] },
   held:      { label: 'Held by', kind: 'text', hint: 'Leave blank if in an archive. e.g. in the author\'s possession' },
   extra:     { label: 'Extra detail printed at the end', kind: 'text', hint: 'e.g. digital image, Ancestry.com.au' },
   fullNote:  { label: 'Full note (typed)', kind: 'long' },
@@ -50,10 +52,10 @@ export const FIELDS = {
 
 // group: 'primary' (archival and original records) or 'published'
 export const TYPES = [
-  { id: 'book', label: 'Book', group: 'published', fields: ['authors', 'editors', 'edRole', 'title', 'shortTitle', 'edition', 'volume', 'publisher', 'place', 'date', 'extra', 'url', 'accessed'], required: ['title'] },
-  { id: 'chapter', label: 'Chapter in an edited book', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'editors', 'edRole', 'pages', 'publisher', 'place', 'date', 'extra', 'url'], required: ['title', 'container'] },
-  { id: 'journal', label: 'Journal article', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'volume', 'issue', 'date', 'pages', 'extra', 'doi', 'url', 'accessed'], required: ['title', 'container', 'date'] },
-  { id: 'newspaper', label: 'Newspaper article', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'place', 'date', 'extra', 'url', 'accessed'], required: ['container', 'date'] },
+  { id: 'book', label: 'Book', group: 'published', fields: ['authors', 'editors', 'edRole', 'title', 'shortTitle', 'edition', 'volume', 'publisher', 'place', 'date', 'extra', 'database', 'url', 'accessed'], required: ['title'] },
+  { id: 'chapter', label: 'Chapter in an edited book', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'editors', 'edRole', 'pages', 'publisher', 'place', 'date', 'extra', 'database', 'url', 'accessed'], required: ['title', 'container'] },
+  { id: 'journal', label: 'Journal article', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'volume', 'issue', 'date', 'pages', 'extra', 'database', 'doi', 'url', 'accessed'], required: ['title', 'container', 'date'] },
+  { id: 'newspaper', label: 'Newspaper article', group: 'published', fields: ['newsKind', 'authors', 'title', 'shortTitle', 'container', 'place', 'date', 'extra', 'database', 'url', 'accessed'], required: ['container', 'date'] },
   { id: 'website', label: 'Web page', group: 'published', fields: ['authors', 'title', 'shortTitle', 'container', 'publisher', 'date', 'modified', 'accessed', 'url'], required: ['title', 'url'] },
   { id: 'reference', label: 'Dictionary or encyclopedia entry', group: 'published', fields: ['authors', 'title', 'container', 'edition', 'editors', 'edRole', 'publisher', 'place', 'date', 'modified', 'accessed', 'url'], required: ['title', 'container'] },
   { id: 'thesis', label: 'Thesis or dissertation', group: 'published', fields: ['authors', 'title', 'shortTitle', 'degree', 'university', 'date', 'url'], required: ['title', 'university'] },

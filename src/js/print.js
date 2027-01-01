@@ -4,7 +4,7 @@
 
 import { noteOrder } from './notes.js';
 import { renderChapterNotes } from './cite/render.js';
-import { bibliographyFor, chapterHeading, PAGE_SIZES } from './exporter.js';
+import { bibliographyFor, chapterBibliography, bibPlace, chapterHeading, PAGE_SIZES } from './exporter.js';
 import { bibSortKey } from './cite/chicago.js';
 import { escapeHtml } from './util.js';
 
@@ -27,6 +27,7 @@ function bodyForPrint(html, number, ci) {
 export function buildPrintHtml(meta, chapters, lib, opts) {
   // opts: { author, cite, bibliography, finished: { page, font, sizePt, contents, rightHand } }
   const fin = opts.finished || {};
+  const place = bibPlace(opts);
   const size = PAGE_SIZES[fin.page] || PAGE_SIZES.a4;
   const [t, b, inside, outside] = size.m;
   const font = fin.font || 'Palatino Linotype';
@@ -35,7 +36,7 @@ export function buildPrintHtml(meta, chapters, lib, opts) {
   const parts = [];
   parts.push(`<section class="title-page"><h1 class="book-title">${escapeHtml(meta.title || 'Untitled')}</h1>${opts.author ? `<p class="author">${escapeHtml(opts.author)}</p>` : ''}</section>`);
   if (fin.contents) {
-    parts.push(`<section class="contents"><h2 class="contents-h">Contents</h2><ol class="toc">${chapters.map((ch, ci) => `<li><a href="#c${ci}">${escapeHtml(chapterHeading(ch))}</a></li>`).join('')}${opts.bibliography !== false ? '<li><a href="#bib">Bibliography</a></li>' : ''}</ol></section>`);
+    parts.push(`<section class="contents"><h2 class="contents-h">Contents</h2><ol class="toc">${chapters.map((ch, ci) => `<li><a href="#c${ci}">${escapeHtml(chapterHeading(ch))}</a></li>`).join('')}${place.back ? '<li><a href="#bib">Bibliography</a></li>' : ''}</ol></section>`);
   }
   let unresolved = 0;
   chapters.forEach((ch, ci) => {
@@ -43,11 +44,13 @@ export function buildPrintHtml(meta, chapters, lib, opts) {
     unresolved += o.missingRefs + o.brokenRefs.length;
     const rendered = renderChapterNotes(ch, lib, opts.cite || {});
     const notes = o.order.map((id, i) => `<li id="n${ci}-${i + 1}" value="${i + 1}">${rendered.notes.get(id).html} <a class="back" href="#r${ci}-${i + 1}" aria-label="Back to the text">↩</a></li>`).join('');
+    const own = place.chapters ? chapterBibliography(ch, lib, opts.cite || {}) : [];
     parts.push(`<section class="chapter" id="c${ci}"><h1 class="ch-head">${ch.kind === 'chapter' ? `<span class="ch-num">Chapter ${ch.number}</span>${escapeHtml(ch.title)}` : escapeHtml(ch.title)}</h1>
       <div class="body">${bodyForPrint(ch.html, o.number, ci)}</div>
-      ${notes ? `<div class="notes"><h3>Notes</h3><ol>${notes}</ol></div>` : ''}</section>`);
+      ${notes ? `<div class="notes"><h3>Notes</h3><ol>${notes}</ol></div>` : ''}
+      ${own.length ? `<div class="notes"><h3>Bibliography</h3>${own.map((e) => `<p class="bib">${e}</p>`).join('')}</div>` : ''}</section>`);
   });
-  if (opts.bibliography !== false) {
+  if (place.back) {
     const bib = bibliographyFor(chapters, lib, opts.cite || {});
     const list = (arr) => arr.map((e) => `<p class="bib">${e}</p>`).join('');
     const body = (opts.cite || {}).bibGroups
@@ -81,7 +84,8 @@ a { color: inherit; text-decoration: none; }
 .scene { text-align: center !important; text-indent: 0 !important; margin: .9em 0 !important; }
 sup.nref { font-size: .65em; line-height: 0; }
 .notes { margin-top: 2em; font-size: .85em; line-height: 1.35; }
-.notes h3, .chapter > h3 { font-size: 1em; font-weight: bold; margin: 1.2em 0 .5em; }
+.notes .bib { font-size: 1em; }
+.notes h3, .chapter > h3 { break-after: avoid; font-size: 1em; font-weight: bold; margin: 1.2em 0 .5em; }
 .notes ol { padding-left: 2em; margin: 0; } .notes li { margin: 0 0 .35em; padding-left: .3em; }
 .notes .back { font-size: .8em; color: #777; }
 .bib { margin: 0 0 .55em; padding-left: 2em; text-indent: -2em; font-size: .92em; }

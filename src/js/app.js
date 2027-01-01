@@ -23,7 +23,7 @@ import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.6.5';
+const VERSION = '0.7.0';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -580,7 +580,7 @@ async function startExport() {
         : '<div class="issue ok">Everything is ready: every note is linked, checked and in place.</div>'}
       ${pf.red ? '<p class="help">You can still export; red items show as “?” or print as they are.</p>' : ''}
     </div>
-    <label class="opt"><input type="checkbox" id="x-bib" checked> Bibliography at the back</label>
+    <div class="field" style="margin:12px 0"><label for="x-bib">Bibliography (the list of sources cited)</label><select id="x-bib">${[['chapter', 'At the end of each chapter, after its notes'], ['back', 'One list at the back of the book'], ['both', 'Both'], ['none', 'None']].map(([k, l]) => `<option value="${k}" ${(app.book.meta.bibPlace || 'chapter') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div id="x-draftwarn">
     ${drafts ? `<div class="issue amber">${drafts} note${drafts > 1 ? 's are' : ' is'} not yet linked to a source. ${drafts > 1 ? 'They print' : 'It prints'} exactly as typed in your draft and ${drafts > 1 ? 'are' : 'is'} not in the bibliography.</div>` : '<div class="issue ok">Every note is linked to a source.</div>'}
     ${withIssues.length ? `<div class="issue amber">${withIssues.length} chapter${withIssues.length > 1 ? 's have' : ' has'} note problems (shown with “?”): ${withIssues.map((c) => escapeHtml(chapterHeading(c))).join(', ')}.</div>` : ''}</div>
@@ -589,7 +589,7 @@ async function startExport() {
   let kind = 'draft';
   const ok = await modal({ title: 'Export the book', wide: true, body, buttons: [{ label: 'Cancel', value: false }, { label: 'Export', kind: 'primary', value: true, action: (bd) => {
     kind = bd.querySelector('input[name=x-kind]:checked').value;
-    opts = { author: $('#x-author', bd).value.trim(), bibliography: $('#x-bib', bd).checked, cite: app.book.citeOpts };
+    opts = { author: $('#x-author', bd).value.trim(), bibliography: $('#x-bib', bd).value, cite: app.book.citeOpts };
     if (kind === 'draft') Object.assign(opts, { includeEditorial: $('#x-ed', bd).checked, notesMode: bd.querySelector('input[name=x-mode]:checked').value });
     else opts.finished = { page: $('#x-page', bd).value, font: $('#x-font', bd).value, sizePt: +$('#x-size', bd).value, contents: $('#x-toc', bd).checked, rightHand: $('#x-right', bd).checked };
   } }], onMount: (bd) => {
@@ -609,6 +609,7 @@ async function startExport() {
   if (!ok) return;
   if (opts.author !== app.book.meta.author) app.book.meta.author = opts.author;
   if (opts.finished) app.book.meta.finish = opts.finished;
+  app.book.meta.bibPlace = opts.bibliography;
   await app.book.saveMeta();
   const title = safeFileName(app.book.meta.title);
   if (kind === 'pdf') {
@@ -681,9 +682,9 @@ async function openSettings() {
       <div class="field"><label for="c-date">Dates</label><select id="c-date"><option value="dmy" ${s.cite.dateStyle === 'dmy' ? 'selected' : ''}>23 June 1869</option><option value="mdy" ${s.cite.dateStyle === 'mdy' ? 'selected' : ''}>June 23, 1869</option></select></div>
     </div>
     <label class="opt"><input type="checkbox" id="c-place" ${s.cite.includePlace ? 'checked' : ''}> Include place of publication, e.g. (Tiverton: Devon Books, 1993). Optional in the 18th edition.</label>
-    <label class="opt"><input type="checkbox" id="c-news" ${s.cite.bibNewspapers ? 'checked' : ''}> List newspaper articles in the bibliography (Chicago usually leaves them out)</label>
+    <label class="opt"><input type="checkbox" id="c-news" ${s.cite.bibNews !== false ? 'checked' : ''}> List newspaper articles in the bibliography</label>
     <label class="opt"><input type="checkbox" id="c-groups" ${s.cite.bibGroups ? 'checked' : ''}> Split the bibliography into archival and published sources</label>
-    <label class="opt"><input type="checkbox" id="c-access" ${s.cite.accessDates === 'always' ? 'checked' : ''}> Always print access dates for online sources (Chicago 18th prints them only when a source has no date)</label>
+    <label class="opt"><input type="checkbox" id="c-access" ${s.cite.accessDates === 'always' ? 'checked' : ''}> Always print access dates for online sources (normally only for newspapers, and sources with no date)</label>
     <label class="opt"><input type="checkbox" id="c-recshort" ${s.cite.recordShort === 'own' ? 'checked' : ''}> Use my own short titles for certificates, registers, census and probate records (otherwise Scribiq builds them the same way every time)</label>
     <p class="cap" style="margin-top:18px">House style for sources</p>
     <div class="field"><label for="h-rules">Always write these names the same way. One per line: <i>as written</i> =&gt; <i>use instead</i></label>
@@ -715,7 +716,7 @@ async function openSettings() {
     pending.backupEveryMins = +$('#s-every', bd).value;
     pending.keepDays = +$('#s-keep', bd).value;
     pending.house = { replacements: $('#h-rules', bd).value.split('\n').map((l) => l.split('=>')).filter((p) => p.length === 2 && p[0].trim() && p[1].trim()).map((p) => ({ find: p[0].trim(), replace: p[1].trim() })) };
-    pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNewspapers: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked, accessDates: $('#c-access', bd).checked ? 'always' : 'needed', recordShort: $('#c-recshort', bd).checked ? 'own' : 'auto' };
+    pending.cite = { ...pending.cite, dateStyle: $('#c-date', bd).value, includePlace: $('#c-place', bd).checked, bibNews: $('#c-news', bd).checked, bibGroups: $('#c-groups', bd).checked, accessDates: $('#c-access', bd).checked ? 'always' : 'needed', recordShort: $('#c-recshort', bd).checked ? 'own' : 'auto' };
     app.book.meta.settings = pending;
     await app.book.saveMeta();
     $('#booktitle').innerHTML = `${escapeHtml(app.book.meta.title)} <span class="caret">▾</span>`;
@@ -764,6 +765,8 @@ function openHelp() {
     <p><b>Backups.</b> The whole book is copied to your backup folder (e.g. the QNAP) every hour while you work and when you close Scribiq. <b>Back up now</b> does it straight away. Settings › Restore brings back any backup as a separate copy.</p>
     <p><b>Notes.</b> Put the cursor where a note belongs and press <b>Add note</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>). Numbers follow reading order automatically. Click a number to jump between text and note.</p>
     <p><b>Sources.</b> Every note can point to sources in your library (<b>Sources</b> at the top). Scribiq writes the note in Chicago 18th style: a full note the first time a source is cited in a chapter, a shortened note after that. Correct a source once and every note using it updates.</p>
+    <p><b>Citing a source.</b> Press <b>Add note</b>, choose the source, type the page and press <kbd>Enter</kbd>. Sources already used in the chapter are at the top of the list.</p>
+    <p><b>Sources from ReTrail.</b> In ReTrail, open References and press <b>Save for Scribiq</b>. Here, open <b>Sources</b> and press <b>Import from ReTrail</b>. You see what is new, and are asked before anything is replaced.</p>
     <p><b>Linking your draft's notes.</b> Press <b>Link notes to sources</b> (right-hand panel, or on the Sources screen). Choose <b>Ask Claude</b> to have Claude read a chapter's notes (copy, paste into your Claude project, paste the reply back), or the offline suggestions. Every note is shown beside your draft before you confirm it.</p>
     <p><b>Inference.</b> Select words that are your interpretation and press <b>Inference</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>). Nothing changes in print; Scribiq checks the sentence carries a word like <i>probably</i>, <i>perhaps</i> or <i>it seems</i>, so the reader can tell.</p>
     <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Quotations</b> on the right.</p>

@@ -91,6 +91,10 @@ export class SourceLibrary {
     if (from && into) { // keep transcriptions and evidence from the record being merged away
       if ((from.transcriptions || []).length) into.transcriptions = [...(into.transcriptions || []), ...from.transcriptions];
       if (from.evidence) into.evidence = { ...from.evidence, ...(into.evidence || {}) };
+      // and its connection to ReTrail, so the next import knows it is here
+      const also = [...(into.retrailAlso || []), ...(from.retrailAlso || [])];
+      if (from.retrail) { if (into.retrail) also.push(from.retrail.id); else into.retrail = from.retrail; }
+      if (also.length) into.retrailAlso = [...new Set(also)];
     }
     for (const ch of chapters) {
       let hit = false;

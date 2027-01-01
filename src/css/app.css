@@ -476,3 +476,27 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .wc-ctx { flex: 1; font-family: 'Source Serif 4', Georgia, serif; line-height: 1.5; }
 .wc-ctx mark { background: #F3E3BF; padding: 0 2px; border-radius: 3px; }
 .wc-act { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ---------- v0.7.0: choosing a source inside a note; import from ReTrail ---------- */
+.nd-find { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
+.nd-find.hidden { display: none; }
+.nd-find-bar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line-2); }
+.nd-find-bar input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #C9C6BE; border-radius: 8px; }
+.nd-list { max-height: 34vh; overflow-y: auto; }
+.nd-group { margin: 0; padding: 9px 12px 5px; background: #FAF9F6; }
+.nd-kind { flex-basis: 100%; font-size: 13px; color: var(--ink-2); }
+.nd-kind.full { color: var(--blue); } .nd-kind.short { color: var(--green); }
+.nd-info { margin-top: 12px; font-size: 13.5px; }
+.nd-info summary { cursor: pointer; color: var(--blue); list-style: none; }
+.nd-info summary::-webkit-details-marker { display: none; }
+.nd-info .i { display: inline-flex; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; align-items: center; justify-content: center; font: italic 600 12px Georgia, serif; }
+.nd-info ul { margin: 8px 0 0; padding-left: 22px; } .nd-info li { margin-bottom: 4px; }
+.rt-row { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.rt-row.todo { border-color: var(--amber); }
+.rt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
+.rt-two > div { background: #FAF9F6; border-radius: 8px; padding: 9px 11px; font-size: 14px; overflow-wrap: anywhere; }
+.rt-two .cap { margin: 0 0 4px; }
+.rt-pick { display: flex; gap: 6px 18px; flex-wrap: wrap; }
+.rt-pick label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.rt-new { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-bottom: 1px solid var(--line-2); font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .rt-two { grid-template-columns: 1fr; } }

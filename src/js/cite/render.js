@@ -26,12 +26,14 @@ export function renderChapterNotes(ch, lib, opts = {}) {
   const render = (n, num) => {
     const status = noteStatus(n);
     let html = '';
+    const kinds = []; // for each source cited: 'full' the first time in the chapter, 'short' after that
     if (status === 'linked') {
       const parts = n.cites.map((c) => {
         const src = lib.get(c.sourceId);
-        if (!src) return '<span class="missing-src">[source deleted]</span>';
+        if (!src) { kinds.push(null); return '<span class="missing-src">[source deleted]</span>'; }
         const kind = seen.has(src.id) ? 'short' : 'full';
         seen.add(src.id);
+        kinds.push(kind);
         const s = citeSource(src, kind, c.locator, opts);
         return c.prefix ? `${rich(c.prefix)} ${s}` : s;
       });
@@ -43,7 +45,7 @@ export function renderChapterNotes(ch, lib, opts = {}) {
     } else {
       html = (n.html || '').trim();
     }
-    out.set(n.id, { num, html, status });
+    out.set(n.id, { num, html, status, kinds });
   };
   o.order.forEach((id, i) => render(byId.get(id), i + 1));
   for (const n of o.unused) render(n, null);

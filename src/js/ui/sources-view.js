@@ -7,6 +7,7 @@ import { newSourceDialog } from './note-dialog.js';
 import { sourceLabel, citeSource, end } from '../cite/chicago.js';
 import { TYPES, TYPE, FIELDS, missingFields } from '../cite/types.js';
 import { parseZoteroExport } from '../cite/zotero.js';
+import { retrailImport } from './retrail-import.js';
 import { wouldTidy } from '../cite/tidy.js';
 import { evidencePanel, transcriptionsPanel } from './evidence.js';
 import { countStatuses } from '../cite/render.js';
@@ -37,6 +38,7 @@ export function createSourcesView(ctx) {
         <span class="grow"></span>
         <button class="btn" id="sv-convert">Link notes to sources</button>
         <button class="btn" id="sv-check">Source check</button>
+        <button class="btn" id="sv-retrail">Import from ReTrail</button>
         <button class="btn" id="sv-zotero">Import from Zotero</button>
         <button class="btn" id="sv-versions">Versions</button>
         <button class="btn primary" id="sv-new">New source</button>
@@ -59,6 +61,7 @@ export function createSourcesView(ctx) {
     $('#sv-new', root).addEventListener('click', async () => { const id = await newSourceDialog(book); if (id) { await book.saveSources(); selected = id; render(); } });
     $('#sv-convert', root).addEventListener('click', () => ctx.openConvert(null));
     $('#sv-check', root).addEventListener('click', () => sourceCheck(ctx));
+    $('#sv-retrail', root).addEventListener('click', () => retrailImport(ctx).then((done) => { if (done) { ctx.refresh(); render(); } }));
     $('#sv-zotero', root).addEventListener('click', () => zoteroImport(ctx).then(render));
     $('#sv-versions', root).addEventListener('click', () => libraryVersions(ctx).then(render));
     $('#sv-q', root).addEventListener('input', (e) => { filter.q = e.target.value; drawList(); });
@@ -78,8 +81,8 @@ export function createSourcesView(ctx) {
         const miss = missingFields(s).length;
         return `<button class="sv-item ${s.id === selected ? 'active' : ''}" data-id="${s.id}">
           <span class="t">${escapeHtml(sourceLabel(s).text)}</span>
-          <span class="m">${escapeHtml(sourceLabel(s).type)} · ${n ? `cited ${n}×` : '<span style="color:var(--red-d)">not cited</span>'}${s.type === 'other' ? ' · <span style="color:var(--amber)">typed by hand</span>' : ''}${miss ? ' · <span style="color:var(--amber)">details missing</span>' : ''}</span></button>`;
-      }).join('') : `<p class="help" style="padding:14px">${lib.size ? 'No sources match.' : 'No sources yet. Link your notes to sources, import from Zotero, or add one.'}</p>`;
+          <span class="m">${escapeHtml(sourceLabel(s).type)} · ${n ? `cited ${n}×` : '<span style="color:var(--red-d)">not cited</span>'}${s.retrail ? ' · from ReTrail' : ''}${s.type === 'other' ? ' · <span style="color:var(--amber)">typed by hand</span>' : ''}${miss ? ' · <span style="color:var(--amber)">details missing</span>' : ''}</span></button>`;
+      }).join('') : `<p class="help" style="padding:14px">${lib.size ? 'No sources match.' : 'No sources yet. Link your notes to sources, import from ReTrail or Zotero, or add one.'}</p>`;
       for (const b of root.querySelectorAll('.sv-item')) b.addEventListener('click', () => { selected = b.dataset.id; drawList(); drawDetail(); });
     }
 
@@ -89,6 +92,7 @@ export function createSourcesView(ctx) {
       if (!src) { box.innerHTML = '<div class="empty-state" style="padding:60px 20px"><p>Choose a source to see it, change it, or see where it is cited.</p></div>'; return; }
       const cites = use.get(src.id) || [];
       box.innerHTML = `
+        ${src.retrail ? '<div class="hint">This source is connected to ReTrail. You can change it here; the next import asks before replacing what you changed.</div>' : ''}
         <div class="sv-form"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
           <button class="btn primary" id="sd-save">Save changes</button>

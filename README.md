@@ -1,7 +1,22 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.4.0: Stages 1–4: writing and safety, sources in Chicago 18th style, evidence, and your voice with Claude.**
+**Version 0.7.0**
+
+### New in 0.7.0 (sources from ReTrail, easier notes)
+- **Sources › Import from ReTrail:** brings in the file made by ReTrail's **Save for Scribiq** button. Only references in ReTrail come across. If one looks like a source you already have, or has changed, both versions are shown and you choose **Replace it** or **Keep Scribiq's**. Importing again never adds a second copy, and nothing is ever deleted. A copy of the library is kept in Versions first.
+- **Add note** opens straight on your sources, with the ones already used in the chapter at the top. Choose one, type the page, press Enter. It tells you whether the note will be full (first time in the chapter) or short (used before).
+- **A bibliography at the end of each chapter**, after its notes. Export also offers one list at the back, both, or none.
+- **Wording matched to your guide** (University of Queensland Library, "Chicago 18th edition notes and bibliography"), and to ReTrail where the guide is silent:
+  - a book from before 1900 gives its place, not its publisher; an undated book says n.d.
+  - a magazine is known by its date: *Sight and Sound*, February 2002
+  - a web page with no author is listed by its title
+  - newspapers keep "The", and give "p. 7", the database and the date you viewed it; the short note gives the paper and date; each article is in the bibliography (Settings can turn that off)
+  - a new choice for a newspaper: **Letter to the editor**
+  - a short title that is a quotation is kept whole
+- Wording for certificates, registers, census, letters and archives is not changed.
+- New box for published sources: **Database or online collection**.
+- The book still opens in 0.6.5 if you need to go back.
 
 ### New in 0.6.5 (words in context)
 - Voice › Whole book: **Preview in context** beside each repeated phrase, every row of "How John is named", and a **Look up a word or name** box. Each use is shown in its sentence, with **Open**, **Change this one** and **Change all**. A copy of each changed chapter is saved in Versions first. Chapter text only; notes are not changed.
@@ -74,6 +89,7 @@ A Windows 11 writing app for a family history book.
   - **Ask Claude** (uses your Claude Pro plan): Scribiq writes a prompt for a chapter's notes, you paste it into your Claude project, then paste the reply back. The reply is checked strictly.
   - **Offline suggestions**: reads standard book, newspaper and record citations.
   - Either way, **every note is shown beside your draft** before you confirm it, with any words that would be lost highlighted in red. Nothing changes until you confirm.
+- **Import from ReTrail** (see 0.7.0 above).
 - **Import from Zotero** (CSL JSON, RIS or BibTeX), with duplicates detected.
 - **Source check**: notes not linked, empty or unreferenced notes, sources never cited, details missing, possible duplicates, and the same archive or place spelled two ways (fixed in one click).
 - **Word export with real endnotes**, numbered from 1 in each chapter and printed at the end of that chapter, plus a **bibliography**. (Open the file in Word. LibreOffice and Google Docs put all endnotes at the very end; use the "typed list" export option for those.)

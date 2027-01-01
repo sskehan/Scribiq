@@ -11,8 +11,11 @@
 //    (setting: includePlace).
 //  - Commas and full stops go inside closing quotation marks; no comma after a title
 //    ending in ? or !.
-//  - Newspaper articles and unsigned reference works are left out of the bibliography by
-//    default, as Chicago advises (settings: bibNewspapers, bibReference).
+//  - Unsigned reference works are left out of the bibliography by default (bibReference).
+//  - v0.7.0: books, articles, websites and newspapers follow the University of Queensland Library's
+//    "Chicago 18th edition notes and bibliography", worded as ReTrail words them: a book from before
+//    1900 gives its place, not its publisher; "n.d." for an undated one; a magazine is known by its
+//    date; a web page with no author is listed by its title; each newspaper article has an entry.
 //  - Dates follow the chosen style: "23 June 1869" (default) or "June 23, 1869".
 
 import { TYPE } from './types.js';
@@ -21,7 +24,7 @@ import { groReference } from './tidy.js';
 export const DEFAULT_CITE_SETTINGS = {
   dateStyle: 'dmy',
   includePlace: false,
-  bibNewspapers: false,
+  bibNews: true,         // each newspaper article in the bibliography (until v0.7.0: bibNewspapers, off)
   bibReference: false,
   bibGroups: false,
   accessDates: 'needed', // 'needed': only when a source has no date (CMOS 13.15); 'always'
@@ -99,6 +102,7 @@ export function end(s) {
   s = String(s ?? '').replace(/(?:\s|&nbsp;|\u00a0|<br\s*\/?>)+$/g, '').trim();
   if (!s) return '';
   const bare = String(s).replace(/<[^>]+>/g, '').replace(/(?:\s|&nbsp;|\u00a0)+$/g, '');
+  if (/\bn\.d\.\)$/.test(bare)) return s + '.'; // (Devon Books, n.d.).
   if (/[.?!][’”)\]]*$/.test(bare) && !/\([^)]*$/.test(bare)) return s;
   if (/’”$/.test(s)) return s.replace(/’”$/, '.’”');
   if (/”$/.test(s)) return s.replace(/”$/, '.”');
@@ -117,35 +121,46 @@ export function parseNames(text) {
       const lit = /^\{(.*)\}$/.exec(l);
       if (lit) return { literal: lit[1] };
       const i = l.indexOf(',');
-      if (i > 0) return { family: l.slice(0, i).trim(), given: l.slice(i + 1).trim() };
+      if (i > 0) {
+        // "Hetherington, Richard, R.N.": what follows the given names goes after the surname in a note
+        const [given, ...tail] = l.slice(i + 1).split(',').map((x) => x.trim()).filter(Boolean);
+        return { family: l.slice(0, i).trim(), given: given || '', ...(tail.length ? { tail: tail.join(', ') } : {}) };
+      }
       return { literal: l };
     });
 }
-const nNote = (n) => esc(typo(n.literal ?? `${n.given} ${n.family}`.trim()));
-const nInv = (n) => esc(typo(n.literal ?? (n.given ? `${n.family}, ${n.given}` : n.family)));
+const withTail = (n) => (n.tail ? `${/^(jr|sr|jnr|snr|ii|iii|iv)\.?$/i.test(n.tail) ? ' ' : ', '}${n.tail}` : '');
+const nNote = (n) => esc(typo(n.literal ?? `${n.given} ${n.family}`.trim() + withTail(n)));
+const nInv = (n) => esc(typo(n.literal ?? (n.given ? `${n.family}, ${n.given}` : n.family) + (n.tail ? `, ${n.tail}` : '')));
+// "et al." typed as the last name: there are more people than are listed.
+const isMore = (n) => /^et al\.?$/i.test(n.literal || '');
+const andMore = (list) => list.length > 1 && isMore(list[list.length - 1]);
 const nFam = (n) => esc(typo(n.literal ?? n.family));
 
 export function namesNote(list) {
   if (!list.length) return '';
   if (list.length === 1) return nNote(list[0]);
-  if (list.length === 2) return `${nNote(list[0])} and ${nNote(list[1])}`;
+  if (list.length === 2 && !andMore(list)) return `${nNote(list[0])} and ${nNote(list[1])}`;
   return `${nNote(list[0])} et al.`;
 }
 export function namesShort(list) {
   if (!list.length) return '';
   if (list.length === 1) return nFam(list[0]);
-  if (list.length === 2) return `${nFam(list[0])} and ${nFam(list[1])}`;
+  if (list.length === 2 && !andMore(list)) return `${nFam(list[0])} and ${nFam(list[1])}`;
   return `${nFam(list[0])} et al.`;
 }
 export function namesBib(list) {
   if (!list.length) return '';
   if (list.length === 1) return nInv(list[0]);
-  if (list.length === 2) return `${nInv(list[0])}, and ${nNote(list[1])}`;
+  if (andMore(list) && list.length <= 7) return `${[nInv(list[0]), ...list.slice(1, -1).map(nNote)].join(', ')}, et al.`;
+  // A name that isn't turned round (an organisation) takes no comma before "and".
+  if (list.length === 2) return `${nInv(list[0])}${list[0].literal ? '' : ','} and ${nNote(list[1])}`;
   if (list.length <= 6) return `${nInv(list[0])}, ${list.slice(1, -1).map(nNote).join(', ')}, and ${nNote(list[list.length - 1])}`;
   return `${nInv(list[0])}, ${nNote(list[1])}, ${nNote(list[2])}, et al.`;
 }
 // all names written out (for "ed. A and B" style)
 function namesAll(list) {
+  if (andMore(list)) return `${list.slice(0, -1).map(nNote).join(', ')} et al.`;
   if (list.length <= 2) return list.map(nNote).join(' and ');
   return `${list.slice(0, -1).map(nNote).join(', ')}, and ${nNote(list[list.length - 1])}`;
 }
@@ -194,6 +209,10 @@ const SMALL = new Set(['a', 'an', 'the', 'of', 'and', 'or', 'in', 'on', 'for', '
 // "King Lear and Its Folktale Analogues" -> "King Lear"; "A Curious Mind: The Secret…" -> "Curious Mind".
 export function autoShortTitle(title) {
   let t = String(title ?? '').trim().replace(/\*([^*]+)\*/g, '$1');
+  // A title that opens with a quotation keeps all of it: "That's What Being a Woman Is For": Opposition to …
+  // -> That's What Being a Woman Is For (the guide's own example).
+  const quoted = /^(?:["“]([^"”]+)["”]|['‘](.+?)['’](?=\s*:|$))\s*(?::|$)/.exec(t);
+  if (quoted) return (quoted[1] || quoted[2]).trim().replace(/[:,;.]$/, '');
   t = t.split(/(?<=[:?!])\s|\s[—–-]{1,2}\s|—|,\s/)[0].replace(/[:?!]$/, '');
   t = t.replace(/^(A|An|The)\s+/i, '');
   const words = t.split(/\s+/).filter(Boolean);
@@ -245,8 +264,31 @@ function shortOf(f) { return f.shortTitle && f.shortTitle.trim() ? f.shortTitle.
 // "personal collection of …", "at sea" (CMOS 8.1: common nouns are not capitalised).
 const GENERIC = /^(Personal|Private|Digital|Copy|Copies|Held|Letter|Unpublished|Original|Photocopy|Typescript|Manuscript|Transcript|Transcription|Image|Images|At|In|On|Entry|Folio|Page|Certified|Extract|Abstract|Microfilm|Scan|Scanned|Family)\b/;
 const mid = (html) => String(html || '').replace(/^(Personal|Private|Family) Collection\b/, (w) => w.toLowerCase()).replace(GENERIC, (w) => w.toLowerCase());
-// An initial "The" is dropped from English-language newspaper names (CMOS 14.192).
-const paper = (s) => String(s || '').replace(/^The\s+(?=\S)/, '');
+// "n.d.": the book or page has no date of its own.
+const isND = (s) => /^n\.?\s*d\.?$/i.test(String(s ?? '').trim());
+// Publisher and year. Before 1900 the place stands in for the publisher (CMOS 14.31); with no publisher, so does it later on.
+function imprint(f, o, T) {
+  const year = yearOf(f.date) || (isND(f.date) ? 'n.d.' : '');
+  if (+year && +year < 1900 && f.place) return J(T('place'), year);
+  if (!f.publisher) return J(T('place'), year);
+  const pub = J(T('publisher'), year);
+  return o.includePlace && f.place ? `${T('place')}: ${pub}` : pub;
+}
+// A journal has a volume: 60, no. 4 (2014). A magazine doesn't, and is known by its date: February 2002.
+function journalIssue(f, o, T) {
+  const year = yearOf(f.date) || (isND(f.date) ? 'n.d.' : rich(f.date || ''));
+  if (!f.volume && !f.issue) return J(it(f.container), isND(f.date) ? 'n.d.' : f.date ? formatDate(f.date, o.dateStyle) : '');
+  return `${it(f.container)}${f.volume ? ` ${T('volume')}` : ''}${f.issue ? `, no. ${T('issue')}` : ''}${year ? ` (${year})` : ''}`;
+}
+// A newspaper's page is printed "p. 7", or "pp. 7–8".
+const PAGEY = /^(?:pp?\.?\s*)?\d/i;
+function newsPage(s) {
+  const t = String(s ?? '').trim();
+  if (!PAGEY.test(t)) return rich(locatorText(t, false));
+  const bare = locatorText(t.replace(/^pp?\.?\s*/i, ''), true);
+  return rich(`${/^\d+[–,]\s?\d/.test(bare) ? 'pp.' : 'p.'} ${bare}`);
+}
+export const isLetterToEditor = (src) => src.type === 'newspaper' && (src.fields || {}).newsKind === 'letter';
 
 // ---------------- the formatter ----------------
 // kind: 'full' | 'short' ; returns HTML (with <em>) without the final full stop.
@@ -261,13 +303,12 @@ export function citeSource(src, kind, locator = '', opts = {}) {
   const loc = locator ? rich(locatorText(locator, PUBLISHED.has(src.type))) : '';
   const pages = f.pages ? rich(locatorText(f.pages, true)) : '';
   const year = yearOf(f.date);
-  const pubFacts = (yr = year) => {
-    const pub = J(T('publisher'), yr);
-    return o.includePlace && f.place ? `${T('place')}: ${pub}` : pub;
-  };
-  const online = () => [f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : '', !f.doi && f.url ? esc(f.url) : ''];
+  const pubFacts = () => imprint(f, o, T);
+  // The web address, or the database's name when there is no address.
+  const online = () => (f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : f.url ? esc(f.url) : T('database'));
+  const undated = !f.modified && (!f.date || isND(f.date));
   // Access dates only for sources with no date of their own (CMOS 13.15), unless set to always.
-  const accessed = () => (f.accessed && (o.accessDates === 'always' || (!f.date && !f.modified)) ? `accessed ${D('accessed')}` : '');
+  const accessed = () => (f.accessed && (o.accessDates === 'always' || undated) ? `accessed ${D('accessed')}` : '');
   const autoShort = o.recordShort !== 'own';
   const short = kind === 'short';
 
@@ -276,7 +317,7 @@ export function citeSource(src, kind, locator = '', opts = {}) {
       const lead = authors.length ? namesNote(authors) : editors.length ? `${namesNote(editors)}, ${roleShort(role, editors.length)}` : '';
       if (short) return J(authors.length ? namesShort(authors) : namesShort(editors), it(shortOf(f)), loc);
       return J(lead, it(f.title),
-        authors.length && editors.length ? `${roleShort(role, 1)} ${namesAll(editors)}` : '',
+        authors.length && editors.length ? `${roleShort(role, 1)} ${namesNote(editors)}` : '',
         editionText(f.edition),
         f.volume ? `vol. ${T('volume')}` : '',
         pubFacts() ? `(${pubFacts()})` : '',
@@ -285,29 +326,30 @@ export function citeSource(src, kind, locator = '', opts = {}) {
     case 'chapter': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
       return J(namesNote(authors), q(f.title), `in ${it(f.container)}`,
-        editors.length ? `${roleShort(role, 1)} ${namesAll(editors)}` : '',
+        editors.length ? `${roleShort(role, 1)} ${namesNote(editors)}` : '',
         pubFacts() ? `(${pubFacts()})` : '', loc, T('extra'), accessed(), online());
     }
     case 'journal': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
-      let tail = it(f.container);
-      if (f.volume) tail += ` ${T('volume')}`;
-      if (f.issue) tail += `${f.volume ? ',' : ''} no. ${T('issue')}`;
-      if (f.date) tail += ` (${parseDate(f.date) ? year : rich(f.date)})`;
-      if (loc) tail += `: ${loc}`;
+      let tail = journalIssue(f, o, T);
+      if (loc) tail += f.volume || f.issue ? `: ${loc}` : `, ${loc}`;
       return J(namesNote(authors), q(f.title), tail, T('extra'), f.doi ? '' : accessed(), online());
     }
     case 'newspaper': {
-      const extraNews = f.extra ? rich(locatorText(f.extra, true)) : '';
-      if (short) {
-        return f.title ? J(namesShort(authors), q(shortOf(f)), loc) : J(it(paper(f.container)), D('date'), loc);
-      }
-      return J(namesNote(authors), q(f.title), it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''), D('date'), loc || extraNews, loc ? extraNews : '', accessed(), online());
+      const letter = f.newsKind === 'letter';
+      const what = letter ? (authors.length ? 'letter to the editor' : 'Letter to the editor') : '';
+      const when = f.date ? (isND(f.date) ? 'n.d.' : D('date')) : '';
+      const page = locator ? newsPage(locator) : '';
+      if (short) return J(namesShort(authors), letter ? what : q(f.title ? shortOf(f) : ''), it(f.container), when, page);
+      // The page typed in a note takes the place of the one kept with the source.
+      const kept = f.extra && !(page && PAGEY.test(f.extra)) ? newsPage(f.extra) : '';
+      return J(namesNote(authors), letter ? what : q(f.title), it(f.container) + (f.place ? ` (${T('place')})` : ''), when, page, kept,
+        T('database'), f.accessed ? `accessed ${D('accessed')}` : '', f.url ? esc(f.url) : '');
     }
     case 'website': {
       if (short) return J(namesShort(authors), q(shortOf(f)), loc);
       return J(namesNote(authors), q(f.title), T('container'), T('publisher'),
-        f.modified ? `last modified ${D('modified')}` : D('date'), accessed(), loc, online());
+        f.modified ? `last modified ${D('modified')}` : isND(f.date) ? '' : D('date'), accessed(), loc, online());
     }
     case 'reference': {
       if (!authors.length) {
@@ -394,11 +436,10 @@ export function bibEntry(src, opts = {}) {
   const editors = parseNames(f.editors);
   const role = f.edRole || 'ed';
   const year = yearOf(f.date);
-  const pubLine = () => {
-    const pub = J(T('publisher'), year);
-    return o.includePlace && f.place ? `${T('place')}: ${pub}` : pub;
-  };
-  const online = () => (f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : f.url ? esc(f.url) : '');
+  const pubLine = () => imprint(f, o, T);
+  const online = () => (f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : f.url ? esc(f.url) : T('database'));
+  const undated = !f.modified && (!f.date || isND(f.date));
+  const viewed = () => (f.accessed && !f.doi && (o.accessDates === 'always' || undated) ? `Accessed ${D('accessed')}` : '');
 
   switch (src.type) {
     case 'book':
@@ -406,29 +447,24 @@ export function bibEntry(src, opts = {}) {
         it(f.title),
         authors.length && editors.length ? `${cap(roleLong(role))} ${namesAll(editors)}` : '',
         editionText(f.edition),
-        f.volume ? `Vol. ${T('volume')}` : '', pubLine(), online());
+        f.volume ? `Vol. ${T('volume')}` : '', pubLine(), viewed(), online());
     case 'chapter':
       return S(namesBib(authors), q(f.title),
         J(`In ${it(f.container)}`, editors.length ? `${roleLong(role)} ${namesAll(editors)}` : ''),
-        pubLine(), online());
+        pubLine(), viewed(), online());
     case 'journal': {
-      let tail = it(f.container);
-      if (f.volume) tail += ` ${T('volume')}`;
-      if (f.issue) tail += `${f.volume ? ',' : ''} no. ${T('issue')}`;
-      if (f.date) tail += ` (${parseDate(f.date) ? year : rich(f.date)})`;
-      if (f.pages) tail += `: ${rich(locatorText(f.pages, true))}`;
-      return S(namesBib(authors), q(f.title), tail, online());
+      let tail = journalIssue(f, o, T);
+      if (f.pages && (f.volume || f.issue)) tail += `: ${rich(locatorText(f.pages, true))}`;
+      return S(namesBib(authors), q(f.title), tail, viewed(), online());
     }
     case 'newspaper':
-      if (!o.bibNewspapers) return null;
-      return authors.length ? S(namesBib(authors), q(f.title), J(it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''), D('date')), online())
-        : S(it(paper(f.container)) + (f.place ? ` (${T('place')})` : ''));
+      // Each article has its own entry, without its page.
+      if (!o.bibNews) return null;
+      return S(namesBib(authors), f.newsKind === 'letter' ? 'Letter to the editor' : q(f.title),
+        J(it(f.container) + (f.place ? ` (${T('place')})` : ''), f.date ? (isND(f.date) ? 'n.d.' : D('date')) : ''), online());
     case 'website': {
-      // With no author, listed under the site's owner or sponsor (CMOS 14.104).
-      const owner = authors.length ? namesBib(authors) : T('publisher') || T('container');
-      const site = authors.length ? J(T('container'), T('publisher')) : T('publisher') ? T('container') : '';
-      const acc = f.accessed && (o.accessDates === 'always' || (!f.date && !f.modified)) ? `Accessed ${D('accessed')}` : '';
-      return S(owner, q(f.title), site, f.modified ? `Last modified ${D('modified')}` : D('date'), acc, online());
+      // With no author, listed by the page's title.
+      return S(namesBib(authors), q(f.title), J(T('container'), T('publisher')), f.modified ? `Last modified ${D('modified')}` : isND(f.date) ? '' : D('date'), viewed(), online());
     }
     case 'reference':
       if (!authors.length && !o.bibReference) return null;

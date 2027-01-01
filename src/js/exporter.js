@@ -1,7 +1,8 @@
 // Builds a Word .docx from the book. Pure logic: JSZip is passed in.
 // Notes: real Word endnotes, restarting at 1 in each chapter and printed at the end of
 // that chapter (each chapter is its own Word section). Or, as a fallback, a typed
-// numbered list at the end of each chapter. Bibliography at the back.
+// numbered list at the end of each chapter. A bibliography after each chapter's notes, at the
+// back of the book, or both.
 
 import { noteOrder } from './notes.js';
 import { renderChapterNotes } from './cite/render.js';
@@ -210,10 +211,24 @@ export function bibliographyFor(chapters, lib, citeOpts = {}) {
   return { primary: sorted(groups.primary), published: sorted(groups.published), leftOut: left };
 }
 
+// Where the bibliography goes: 'chapter', 'back', 'both' or 'none'. (true and false: as before v0.7.0.)
+export function bibPlace(opts) {
+  const b = opts.bibliography;
+  const where = b === false || b === 'none' ? 'none' : b === 'chapter' || b === 'both' ? b : 'back';
+  return { chapters: where === 'chapter' || where === 'both', back: where === 'back' || where === 'both' };
+}
+const sortedBib = (bib) => [...bib.primary, ...bib.published].sort((a, b) => bibSortKey(a).localeCompare(bibSortKey(b)));
+// One chapter's own list: only the sources its printed notes cite.
+export function chapterBibliography(ch, lib, citeOpts = {}) {
+  const printed = new Set(noteOrder(ch.html || '', ch.notes || []).order);
+  return sortedBib(bibliographyFor([{ notes: (ch.notes || []).filter((n) => printed.has(n.id)) }], lib, citeOpts));
+}
+
 export async function buildDocx(book, chapters, lib, opts, JSZip) {
-  // opts: { author, includeEditorial, notesMode: 'endnotes'|'list', bibliography: true, cite: {...} }
+  // opts: { author, includeEditorial, notesMode: 'endnotes'|'list', bibliography: 'chapter'|'back'|'both'|'none', cite: {...} }
   const citeOpts = opts.cite || {};
   const mode = opts.notesMode || 'endnotes';
+  const place = bibPlace(opts);
   const fin = opts.finished || null; // { page, font, sizePt, contents, rightHand }
   if (fin) opts = { ...opts, includeEditorial: false };
   const size = PAGE_SIZES[(fin && fin.page) || 'a4'] || PAGE_SIZES.a4;
@@ -232,7 +247,7 @@ export async function buildDocx(book, chapters, lib, opts, JSZip) {
   parts.push(sectBreak(page, {}));
   if (fin && fin.contents) {
     parts.push(para('ContentsHeading', run('Contents', {})));
-    const entries = chapters.map(chapterHeading).concat(opts.bibliography !== false ? ['Bibliography'] : []);
+    const entries = chapters.map(chapterHeading).concat(place.back ? ['Bibliography'] : []);
     // A Word contents field: Word fills in the page numbers when the file is opened.
     parts.push(`<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(entries[0], {})}</w:p>`);
     entries.slice(1).forEach((e, i) => parts.push(`<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${run(e, {})}${i === entries.length - 2 ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ''}</w:p>`));
@@ -275,26 +290,34 @@ export async function buildDocx(book, chapters, lib, opts, JSZip) {
       for (const e of ch.notesEditorial || []) parts.push(para('EditorNote', inlineToRuns(e)));
       for (const n of rendered.unused) parts.push(para('EditorNote', run('[Not referenced in the text] ', { i: true }) + inlineToRuns(rendered.notes.get(n.id).html)));
     }
-    const sec = !fin ? {} : {
+    let sec = !fin ? {} : {
       footer: true, start: chStart,
       fmt: ci < firstChapter ? 'lowerRoman' : 'decimal',
       restart: ci === firstChapter || (ci === 0 && !fin.contents),
     };
-    if (ci < chapters.length - 1 || opts.bibliography !== false) parts.push(sectBreak(page, sec));
+    const own = place.chapters ? chapterBibliography(ch, lib, citeOpts) : [];
+    if (own.length) {
+      // Word prints a chapter's endnotes where its section ends, so its bibliography is a section of its own,
+      // carrying straight on down the same page.
+      if (mode === 'endnotes') { parts.push(sectBreak(page, sec)); sec = { ...sec, start: 'continuous', restart: false }; }
+      parts.push(para('NotesHeading', run('Bibliography', {})));
+      for (const e of own) parts.push(para('Bibliography', inlineToRuns(e)));
+    }
+    if (ci < chapters.length - 1 || place.back) parts.push(sectBreak(page, sec));
     else lastSect = sec;
   });
 
-  if (opts.bibliography !== false) {
+  if (place.back) {
     const bib = bibliographyFor(chapters, lib, citeOpts);
     parts.push(para('Heading1', run('Bibliography', {})));
     const list = (arr) => arr.forEach((e) => parts.push(para('Bibliography', inlineToRuns(e))));
     if (citeOpts.bibGroups) {
       if (bib.primary.length) { parts.push(para('Heading2', run('Archival and primary sources', {}))); list(bib.primary); }
       if (bib.published.length) { parts.push(para('Heading2', run('Published sources', {}))); list(bib.published); }
-    } else list([...bib.primary, ...bib.published].sort((a, b) => bibSortKey(a).localeCompare(bibSortKey(b))));
+    } else list(sortedBib(bib));
   }
 
-  const finalSect = sectPr(page, opts.bibliography !== false && fin ? { footer: true, start: chStart, fmt: 'decimal' } : lastSect);
+  const finalSect = sectPr(page, place.back && fin ? { footer: true, start: chStart, fmt: 'decimal' } : lastSect);
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${parts.join('')}${finalSect}</w:body></w:document>`;
   const endnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
