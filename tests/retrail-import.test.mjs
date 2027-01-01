@@ -80,7 +80,7 @@ lib = newLib(); rows = planImport(lib, file.references.slice(0, 2)); applyPlan(l
 // 6. Files that must be refused, in plain words.
 const bad = (what, t) => { let e = null; try { parseRetrailFile(t); } catch (x) { e = x; } ok(`refused: ${what}`, e && /ReTrail|Scribiq/.test(e.message), e && e.message); };
 bad('not JSON', 'hello'); bad('cut short', text.slice(0, 900)); bad('another app', JSON.stringify([{ type: 'book' }])); bad('null', 'null');
-bad('newer', JSON.stringify({ ...JSON.parse(text), format: 2 })); bad('no id', JSON.stringify({ ...JSON.parse(text), references: [{ kind: 'Book', title: 'x' }] })); bad('unknown kind', JSON.stringify({ ...JSON.parse(text), references: [{ id: '1', kind: 'Blog', title: 'x' }] })); bad('same id twice', JSON.stringify({ ...JSON.parse(text), references: [gillRef, gillRef] }));
+bad('newer', JSON.stringify({ ...JSON.parse(text), format: 3 })); bad('no id', JSON.stringify({ ...JSON.parse(text), references: [{ kind: 'Book', title: 'x' }] })); bad('unknown kind', JSON.stringify({ ...JSON.parse(text), references: [{ id: '1', kind: 'Blog', title: 'x' }] })); bad('same id twice', JSON.stringify({ ...JSON.parse(text), references: [gillRef, gillRef] }));
 ok('a byte-order mark is fine', parseRetrailFile(`\uFEFF${text}`).references.length === file.references.length);
 
 console.log(fails ? `${fails} FAILED of ${n}` : `${n} checks passed`); if (fails) process.exitCode = 1;

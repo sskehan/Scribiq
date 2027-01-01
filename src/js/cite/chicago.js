@@ -18,7 +18,7 @@
 //    date; a web page with no author is listed by its title; each newspaper article has an entry.
 //  - Dates follow the chosen style: "23 June 1869" (default) or "June 23, 1869".
 
-import { TYPE } from './types.js';
+import { TYPE, hasWording } from './types.js';
 import { groReference } from './tidy.js';
 
 export const DEFAULT_CITE_SETTINGS = {
@@ -311,6 +311,7 @@ export function citeSource(src, kind, locator = '', opts = {}) {
   const accessed = () => (f.accessed && (o.accessDates === 'always' || undated) ? `accessed ${D('accessed')}` : '');
   const autoShort = o.recordShort !== 'own';
   const short = kind === 'short';
+  if (hasWording(src)) return J(rich(String((short && f.shortNote) || f.fullNote).replace(/[.\s]+$/, '')), loc);
 
   switch (src.type) {
     case 'book': {
@@ -439,6 +440,7 @@ export function bibEntry(src, opts = {}) {
   const pubLine = () => imprint(f, o, T);
   const online = () => (f.doi ? `https://doi.org/${esc(f.doi.replace(/^https?:\/\/doi\.org\//, ''))}` : f.url ? esc(f.url) : T('database'));
   const undated = !f.modified && (!f.date || isND(f.date));
+  if (hasWording(src) && f.bibliography) return end(rich(f.bibliography));
   const viewed = () => (f.accessed && !f.doi && (o.accessDates === 'always' || undated) ? `Accessed ${D('accessed')}` : '');
 
   switch (src.type) {
@@ -502,8 +504,9 @@ export function sourceLabel(src) {
   const f = src.fields || {};
   const t = TYPE[src.type];
   const a = parseNames(f.authors);
-  const main = f.title || f.description || f.recordType || f.ship || f.container || String(f.fullNote || '').slice(0, 80) || 'Untitled source';
-  const who = a.length ? namesShort(a) : f.jurisdiction || f.parish || f.repository || f.container || '';
+  const main = f.title || f.description || f.recordType || f.ship || (src.type === 'census' && f.persons ? 'Census' : '') || f.container || String(f.fullNote || '').slice(0, 80) || 'Untitled source';
+  // A record is known by the people in it, not by the office that issued it.
+  const who = a.length ? namesShort(a) : ['vital', 'parish', 'census', 'probate'].includes(src.type) && f.persons ? rich(f.persons).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&') : f.jurisdiction || f.parish || f.repository || f.container || '';
   const yr = yearOf(f.date);
   const lab = [who, String(main).replace(/\*/g, ''), yr].filter(Boolean).join(' · ');
   return { text: lab, type: t ? t.label : src.type };

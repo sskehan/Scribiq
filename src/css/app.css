@@ -496,7 +496,9 @@ sup.nref { color: #1F3A5F; background: #E1E8F2; }
 .rt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0; }
 .rt-two > div { background: #FAF9F6; border-radius: 8px; padding: 9px 11px; font-size: 14px; overflow-wrap: anywhere; }
 .rt-two .cap { margin: 0 0 4px; }
+.rt-short { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
 .rt-pick { display: flex; gap: 6px 18px; flex-wrap: wrap; }
 .rt-pick label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
 .rt-new { display: flex; gap: 10px; align-items: flex-start; padding: 8px 2px; border-bottom: 1px solid var(--line-2); font-size: 14px; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rt-two { grid-template-columns: 1fr; } }
+.sf-wide { grid-column: 1 / -1; }

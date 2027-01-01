@@ -1,7 +1,15 @@
 # Scribiq
 
 A Windows 11 writing app for a family history book.
-**Version 0.7.0**
+**Version 0.8.0**
+
+### New in 0.8.0 (every source from ReTrail)
+- **Import from ReTrail** now brings in records as well as references: certificates, parish and chapel registers, census returns, newspapers, letters, wills, photographs and the rest. Needs the file from ReTrail 0.33.0 or later. The file from ReTrail 0.32.0 still works.
+- A certificate you already have is matched by its event, date and people. Both versions are shown, with the short note, and you choose **Replace it** or **Keep Scribiq's**. Nothing is replaced unless you choose it.
+- Records print ReTrail's wording, full and short, so both apps agree. You can type over it on the Sources screen; the next import keeps your change and asks if ReTrail's changes too. Empty the wording boxes to use Scribiq's own.
+- If the same book or article is both a record and a reference in ReTrail, the second is pointed out and not ticked.
+- A book kept as a record brings the page it was used for: it is filled in when you cite it, and you can type over it.
+- Certificates, registers and census returns are listed by the people in them.
 
 ### New in 0.7.0 (sources from ReTrail, easier notes)
 - **Sources › Import from ReTrail:** brings in the file made by ReTrail's **Save for Scribiq** button. Only references in ReTrail come across. If one looks like a source you already have, or has changed, both versions are shown and you choose **Replace it** or **Keep Scribiq's**. Importing again never adds a second copy, and nothing is ever deleted. A copy of the library is kept in Versions first.

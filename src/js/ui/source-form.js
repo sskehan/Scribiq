@@ -1,6 +1,6 @@
 // The form for one source: type, the fields that type needs, and live Chicago previews.
 
-import { TYPES, TYPE, FIELDS, missingFields } from '../cite/types.js';
+import { TYPES, TYPE, FIELDS, WORDING, hasWording, missingFields } from '../cite/types.js';
 import { citeSource, bibEntry, end, titleCase } from '../cite/chicago.js';
 import { escapeHtml } from '../util.js';
 
@@ -31,7 +31,8 @@ export function sourceForm(container, { type = 'book', fields = {} } = {}, { lib
   const renderFields = () => {
     const t = TYPE[state.type] || TYPE.other;
     const box = container.querySelector('.sf-fields');
-    box.innerHTML = t.fields.map((k) => {
+    const wording = hasWording(state) ? WORDING : [];
+    const row = (k) => {
       const d = FIELDS[k];
       const id = `sf-${uid}-${k}`;
       const v = state.fields[k] || '';
@@ -48,7 +49,8 @@ export function sourceForm(container, { type = 'book', fields = {} } = {}, { lib
       const tc = ['title', 'container', 'shortTitle'].includes(k) && ['book', 'chapter', 'journal', 'thesis', 'reference', 'website', 'newspaper', 'image'].includes(state.type)
         ? `<button type="button" class="link tc" data-tc="${k}" title="Capitalise as Chicago title case">Title case</button>` : '';
       return `<div class="field sf-row"><label for="${id}">${escapeHtml(d.label)}${req} ${tc}</label>${input}${d.hint ? `<div class="help">${escapeHtml(d.hint)}</div>` : ''}</div>`;
-    }).join('');
+    };
+    box.innerHTML = (wording.length ? `<p class="cap sf-wide">Wording from ReTrail: this is what prints</p>${wording.map(row).join('')}<p class="help sf-wide">To change how a note prints, change it here, or in ReTrail and import again. To use Scribiq's own wording instead, empty these boxes.</p><p class="cap sf-wide" style="margin-top:16px">Details: kept for searching and the family tree checks</p>` : '') + t.fields.map(row).join('');
     for (const b of box.querySelectorAll('[data-tc]')) b.addEventListener('click', (e) => {
       e.preventDefault();
       const k = b.dataset.tc;
@@ -81,7 +83,7 @@ export function sourceForm(container, { type = 'book', fields = {} } = {}, { lib
     value: () => {
       const t = TYPE[state.type] || TYPE.other;
       const f = {};
-      for (const k of t.fields) if (state.fields[k] && String(state.fields[k]).trim()) f[k] = String(state.fields[k]).trim();
+      for (const k of hasWording(state) ? [...t.fields, ...WORDING] : t.fields) if (state.fields[k] && String(state.fields[k]).trim()) f[k] = String(state.fields[k]).trim();
       return { type: state.type, fields: f };
     },
     focus: () => { const el = container.querySelector('.sf-fields [data-k]'); if (el) el.focus(); },

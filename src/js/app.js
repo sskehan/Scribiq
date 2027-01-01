@@ -23,7 +23,7 @@ import { createFamilyView } from './ui/family-view.js';
 import { loadFamily } from './family/store.js';
 import { escapeHtml, debounce, joinPath, stamp, safeFileName, niceTime, wordCount, htmlToText, baseName } from './util.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 
 const ICONS = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -766,7 +766,7 @@ function openHelp() {
     <p><b>Notes.</b> Put the cursor where a note belongs and press <b>Add note</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>). Numbers follow reading order automatically. Click a number to jump between text and note.</p>
     <p><b>Sources.</b> Every note can point to sources in your library (<b>Sources</b> at the top). Scribiq writes the note in Chicago 18th style: a full note the first time a source is cited in a chapter, a shortened note after that. Correct a source once and every note using it updates.</p>
     <p><b>Citing a source.</b> Press <b>Add note</b>, choose the source, type the page and press <kbd>Enter</kbd>. Sources already used in the chapter are at the top of the list.</p>
-    <p><b>Sources from ReTrail.</b> In ReTrail, open References and press <b>Save for Scribiq</b>. Here, open <b>Sources</b> and press <b>Import from ReTrail</b>. You see what is new, and are asked before anything is replaced.</p>
+    <p><b>Sources from ReTrail.</b> In ReTrail, open Records and press <b>Save for Scribiq</b>. Here, open <b>Sources</b> and press <b>Import from ReTrail</b>. You see what is new, and are asked before anything is replaced.</p>
     <p><b>Linking your draft's notes.</b> Press <b>Link notes to sources</b> (right-hand panel, or on the Sources screen). Choose <b>Ask Claude</b> to have Claude read a chapter's notes (copy, paste into your Claude project, paste the reply back), or the offline suggestions. Every note is shown beside your draft before you confirm it.</p>
     <p><b>Inference.</b> Select words that are your interpretation and press <b>Inference</b> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>). Nothing changes in print; Scribiq checks the sentence carries a word like <i>probably</i>, <i>perhaps</i> or <i>it seems</i>, so the reader can tell.</p>
     <p><b>Quotations.</b> Add a transcription to a source (Sources screen). Every quotation in your chapters that cites that source is then checked letter for letter; see <b>Quotations</b> on the right.</p>

@@ -71,10 +71,17 @@ export const TYPES = [
   { id: 'other', label: 'Other (typed by hand)', group: 'published', fields: ['fullNote', 'shortNote', 'bibliography'], required: ['fullNote'] },
 ];
 
+// A record from ReTrail (a certificate, register, census, letter and so on) brings its finished wording with it, in these
+// three boxes, and prints exactly that. Any type but 'other' can have them; they show in the form only when filled in.
+export const WORDING = ['fullNote', 'shortNote', 'bibliography'];
+export const hasWording = (src) => src.type !== 'other' && !!String((src.fields || {}).fullNote || '').trim();
+export const fieldsOf = (type) => { const t = TYPE[type] || TYPE.other; return t.id === 'other' ? t.fields : [...t.fields, ...WORDING]; };
+
 export const TYPE = Object.fromEntries(TYPES.map((t) => [t.id, t]));
 
 export function missingFields(src) {
   const t = TYPE[src.type] || TYPE.other;
   const f = src.fields || {};
+  if (hasWording(src)) return [];
   return t.required.filter((k) => !String(f[k] || '').trim());
 }

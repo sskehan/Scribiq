@@ -11,7 +11,7 @@ export const SOURCES_FILE = 'sources.json';
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\*/g, '').replace(/[“”"'‘’.,;:()\[\]–—-]/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function sourceKey(type, f) {
-  const main = f.title || f.description || [f.recordType, f.persons].filter(Boolean).join(' ') || f.ship || f.fullNote || f.container || '';
+  const main = (type !== 'other' && f.fullNote) || f.title || f.description || [f.recordType, f.persons].filter(Boolean).join(' ') || f.ship || f.fullNote || f.container || '';
   const who = parseNames(f.authors).map((n) => n.literal || n.family).join(' ') || f.jurisdiction || f.parish || '';
   return [type, norm(who), norm(main), yearOf(f.date), norm(f.reference || '')].join('|');
 }

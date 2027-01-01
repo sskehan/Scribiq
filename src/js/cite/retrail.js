@@ -1,13 +1,14 @@
-// References from ReTrail: reads the file made by its "Save for Scribiq" button, and works out what is new,
+// Sources from ReTrail: its references, and (v0.8.0) its records. Reads the file made by its "Save for Scribiq" button, and works out what is new,
 // what has changed and what may already be in the library. Nothing here changes the library until applyPlan().
 //
 // Each source that came from ReTrail (or was connected to it) carries `retrail`: { id, updated, type, fields }.
 // `fields` is what ReTrail sent last time, in house style, so a change made in Scribiq can be told from one made in ReTrail.
 
-import { TYPE } from './types.js';
-import { parseNames, parseDate, formatDate, yearOf } from './chicago.js';
+import { TYPE, WORDING, fieldsOf } from './types.js';
+import { parseNames, parseDate, formatDate, yearOf, citeSource, bibEntry, end } from './chicago.js';
+import { parseGro } from './tidy.js';
 
-export const RETRAIL_FORMAT = 1;
+export const RETRAIL_FORMAT = 2; // 1: references only (ReTrail v0.32.0)
 const str = (x) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '');
 
 // ---------- the file ----------
@@ -17,12 +18,16 @@ export function parseRetrailFile(text) {
   if (!d || typeof d !== 'object' || d.app !== 'ReTrail' || d.kind !== 'scribiq-references' || !Array.isArray(d.references)) throw new Error('This isn’t a file made by ReTrail’s Save for Scribiq button.');
   if (!Number.isInteger(d.format) || d.format < 1) throw new Error('This file is damaged. Save it again in ReTrail with Save for Scribiq.');
   if (d.format > RETRAIL_FORMAT) throw new Error('This file was made by a newer ReTrail than this Scribiq can read. Update Scribiq first.');
+  const records = d.format > 1 ? d.records : [];
+  const broken = () => new Error('This file is damaged: one of its sources can’t be read. Save it again in ReTrail with Save for Scribiq.');
+  if (!Array.isArray(records)) throw broken();
   const seen = new Set();
-  for (const r of d.references) {
-    if (!r || typeof r !== 'object' || !str(r.id) || !str(r.title) || !KINDS[r.kind] || seen.has(r.id)) throw new Error('This file is damaged: one of its references can’t be read. Save it again in ReTrail with Save for Scribiq.');
-    seen.add(r.id);
-  }
-  return { references: d.references, all: d.all === true, version: str(d.version), saved: str(d.saved) };
+  const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const once = (r) => { if (!isObject(r) || !str(r.id) || seen.has(r.id)) throw broken(); seen.add(r.id); };
+  for (const r of d.references) { once(r); if (!str(r.title) || !KINDS[r.kind]) throw broken(); }
+  for (const r of records) { once(r); if (!isObject(r.check) || !str(r.check.note) || (r.printed ? !KINDS[r.printed.kind] : !isObject(r.item))) throw broken(); }
+  // One list: a record is a row with `check` and either `printed` (a book, article, website or newspaper) or `item`.
+  return { references: [...d.references, ...records.map((r) => ({ ...r, isRecord: true }))], all: d.all === true, version: str(d.version), saved: str(d.saved) };
 }
 
 // ---------- ReTrail's boxes -> Scribiq's ----------
@@ -54,7 +59,35 @@ export function volumeAndIssue(s) {
   return m ? { volume: '', issue: m[1] } : { volume: t, issue: '' };
 }
 
+// A record. Books, articles, websites and newspapers are worded by Scribiq when that comes out the same as ReTrail; anything
+// else prints ReTrail's own wording, with its details kept beside it.
+const same = (a, b) => { const p = (h) => String(h ?? '').replace(/<\/?em>/g, '*').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\u00a0/g, ' ').trim(); return p(a) === p(b); };
+function recordSource(ref) {
+  const wording = { fullNote: str(ref.check.note), shortNote: str(ref.check.short), bibliography: str(ref.check.bib) };
+  const s = ref.printed ? toSource(ref.printed) : itemSource(ref.item);
+  if (ref.printed && same(end(citeSource(s, 'full')), wording.fullNote) && same(bibEntry(s), wording.bibliography)) return s;
+  for (const k of WORDING) if (wording[k]) s.fields[k] = wording[k];
+  return s;
+}
+// Who wrote a letter or took a photograph: one person, "Surname, Given", when that is plain; otherwise as typed.
+const oneName = (n) => { const w = str(n).split(' '); return !str(n) ? '' : w.length > 1 && w.length < 5 && !/[,;()]|\band\b/.test(n) ? `${w[w.length - 1]}, ${w.slice(0, -1).join(' ')}` : `{${str(n)}}`; };
+function itemSource(x) {
+  const v = (k) => str(x[k]); const date = dateText(x.date);
+  const held = { repository: v('repository'), repositoryPlace: v('repositoryPlace'), url: v('url'), accessed: dateText(x.retrieved_on) };
+  const g = x.gro && typeof x.gro === 'object' ? { groQuarter: str(x.gro.quarter), groYear: str(x.gro.year), groVol: str(x.gro.volume), groPage: str(x.gro.page) } : {};
+  const [type, f] = {
+    certificate: () => ['vital', { jurisdiction: v('authority'), recordType: v('recordType'), persons: v('persons'), date, district: v('place'), reference: v('reference'), ...g }],
+    register: () => ['parish', { parish: v('parish'), recordType: v('recordType'), persons: v('persons'), date, reference: v('reference'), ...held }],
+    census: () => ['census', { jurisdiction: v('authority'), date, district: v('place'), persons: v('persons'), reference: v('reference'), ...held }],
+    letter: () => ['letter', { authors: oneName(x.writer), recipient: v('recipient'), date, place: v('place'), collection: v('collection'), repository: v('repository') }],
+    will: () => ['probate', { persons: v('persons'), recordType: 'will', date, reference: v('reference'), ...held }],
+    photograph: () => ['image', { authors: oneName(x.writer), title: v('title'), medium: 'photograph', date, reference: v('reference'), collection: v('collection'), ...held }],
+  }[x.kind]?.() || ['archival', { description: v('title'), date, reference: v('reference'), collection: v('collection'), ...held }];
+  return { type, fields: Object.fromEntries(TYPE[type].fields.filter((k) => f[k]).map((k) => [k, f[k]])) };
+}
+
 export function toSource(ref) {
+  if (ref.isRecord) return recordSource(ref);
   const d = ref.details && typeof ref.details === 'object' ? ref.details : {};
   const v = (k) => str(d[k]);
   const f = { authors: nameLines(ref.authors), editors: nameLines(ref.editors), shortTitle: v('short_title'), date: dateText(v('pub_date')), url: str(ref.url), accessed: dateText(ref.retrieved_on), database: v('provider') };
@@ -102,9 +135,34 @@ const sharePeople = (a, b) => { const x = people(a); const y = people(b); return
 const main = (t) => flat(String(t || '').split(/[:;]\s/)[0]);
 const alike = (a, b) => { const x = flat(a); const y = flat(b); if (!x || !y) return false; return x === y || main(a) === main(b) || (Math.min(x.length, y.length) > 11 && (x.startsWith(y) || y.startsWith(x))); };
 
+// What a record is about, so a marriage is never matched with a death.
+const eventOf = (s) => { const t = `${(s.fields || {}).recordType || ''}`.toLowerCase(); return s.type === 'census' ? 'census' : s.type === 'probate' ? 'will' : /marriage|banns/.test(t) ? 'marriage' : /baptism|christening/.test(t) ? 'baptism' : /birth/.test(t) ? 'birth' : /burial|interment/.test(t) ? 'burial' : /death/.test(t) ? 'death' : ''; };
+const nameWords = (x) => new Set(flat(x).split(' ').filter((w) => w.length > 2 && !['and', 'the'].includes(w)));
+const shared = (a, b) => { const y = nameWords(b); return [...nameWords(a)].filter((w) => y.has(w)).length; };
+const COMMON = new Set(['family', 'record', 'records', 'certificate', 'register', 'letter', 'copy', 'digital', 'image', 'photograph', 'handwritten', 'from', 'with', 'collection', 'extracted', 'history', 'page', 'pages', 'papers', 'about']);
+function recordLikeness(s, inc) {
+  const a = s.fields || {}; const b = inc.fields; const loose = new Set(['archival', 'image', 'letter']);
+  if (s.type === inc.type && ['vital', 'parish', 'census', 'probate'].includes(s.type)) {
+    if (eventOf(s) !== eventOf(inc)) return 0;
+    const who = shared(a.persons, b.persons); const x = parseDate(a.date); const y = parseDate(b.date);
+    if (!who) return 0;
+    if (x && y && x.d && y.d) return sameValue('date', a.date, b.date) ? 5 : who > 1 && x.y === y.y ? 2 : 0;
+    return yearOf(a.date) && yearOf(a.date) === yearOf(b.date) && who > 1 ? 3 : 0;
+  }
+  if (s.type === 'letter' && inc.type === 'letter') return sharePeople(a, b) && !!people(a).length && yearOf(a.date) === yearOf(b.date) && !!yearOf(b.date) ? 3 : 0;
+  if (loose.has(s.type) && loose.has(inc.type)) {
+    const words = (f) => new Set(flat(`${f.title || ''} ${f.description || ''} ${f.shortTitle || ''}`).split(' ').map((w) => (w.length > 5 ? w.replace(/s$/, '') : w)).filter((w) => w.length > 3 && !COMMON.has(w)));
+    const x = words(a); const y = words(b); const n = [...x].filter((w) => y.has(w)).length;
+    return n > 1 && n >= Math.min(x.size, y.size) / 2 ? 1 : 0;
+  }
+  return 0;
+}
+const RECORD_TYPES = new Set(['vital', 'parish', 'census', 'probate', 'letter', 'archival', 'image']);
+
 // Could these be the same source? 0 = no. Only ever a question put to you, never acted on by itself.
 export function likeness(s, inc) {
   const a = s.fields || {}; const b = inc.fields;
+  if (RECORD_TYPES.has(inc.type)) return recordLikeness(s, inc);
   if (s.type === 'other') { // typed by hand: the title and a name both have to be in it
     const t = flat(a.fullNote); const title = main(b.title || b.container);
     return title.length > 7 && t.includes(title) && people(b).some((p) => t.includes(p)) ? 1 : 0;
@@ -162,6 +220,8 @@ export function planImport(lib, references) {
     const same = s.type === row.inc.type && sameFields(s.fields, row.inc.fields);
     Object.assign(row, { src: s, status: same ? 'here' : 'match', relink: same });
   }
+  // The same newspaper article or book can be both a record and a reference in ReTrail: pointed out, and not ticked.
+  rows.forEach((row, i) => { if (row.status === 'new') { const j = rows.findIndex((x, n) => n !== i && (x.status !== 'new' || n < i) && !RECORD_TYPES.has(row.inc.type) && likeness({ type: x.inc.type, fields: x.inc.fields }, row.inc) >= 3); if (j >= 0) row.twin = true; } });
   return rows;
 }
 
@@ -170,16 +230,25 @@ export function planImport(lib, references) {
 export function replacedFields(src, inc) {
   const base = (src.retrail && src.retrail.fields) || {};
   const fields = {}; const kept = [];
-  for (const k of TYPE[inc.type].fields) {
+  for (const k of fieldsOf(inc.type)) {
     if (inc.fields[k]) fields[k] = inc.fields[k];
+    else if (WORDING.includes(k) && inc.type !== 'other') continue; // never one source's details with another's wording
+    else if (k === 'shortTitle' && inc.fields.shortNote) continue; // ReTrail's short note takes its place
     else if (src.fields[k] && !(base[k] && sameValue(k, base[k], src.fields[k]))) { fields[k] = src.fields[k]; kept.push(k); }
+  }
+  // An old GRO reference typed as one line gives way to ReTrail's quarter, year, volume and page.
+  if (inc.fields.groPage && !inc.fields.reference && fields.reference) {
+    const old = parseGro(fields.reference);
+    if (old && old.left) fields.reference = old.left; else if (old) { delete fields.reference; kept.splice(kept.indexOf('reference'), 1); }
   }
   // One or the other: a DOI address takes the place of the same article's web address.
   if (inc.fields.doi && !inc.fields.url && fields.url) { delete fields.url; kept.splice(kept.indexOf('url'), 1); }
   return { fields, kept };
 }
 
-const link = (row) => ({ id: row.ref.id, updated: str(row.ref.updated), type: row.inc.type, fields: { ...row.inc.fields } });
+const link = (row) => ({ id: row.ref.id, updated: str(row.ref.updated), type: row.inc.type, fields: { ...row.inc.fields }, ...(pageOf(row.ref) ? { page: pageOf(row.ref) } : {}) });
+// The page a book or article was used for, when it is a record: offered when you cite it.
+const pageOf = (ref) => (ref.printed && (ref.printed.kind === 'Book' || /^Journal/.test(ref.printed.kind)) ? str(ref.printed.page) : '');
 
 // choices: Map(reference id -> 'add' | 'replace' | 'keep' | 'skip'). Anything not chosen is left alone.
 export function applyPlan(lib, rows, choices) {

@@ -1,0 +1,492 @@
+{
+ "app": "ReTrail",
+ "kind": "scribiq-references",
+ "format": 2,
+ "version": "0.32.0",
+ "saved": "2027-01-01T04:00:00.000Z",
+ "all": true,
+ "references": [
+  {
+   "id": "db66ee31-e048-4b72-9288-6225902dd3cd",
+   "updated": "2027-01-01T04:50:42.852Z",
+   "kind": "Book",
+   "title": "Plymouth",
+   "letter": false,
+   "page": null,
+   "url": null,
+   "retrieved_on": null,
+   "details": {
+    "pub_date": "1993",
+    "publisher": "Devon Books"
+   },
+   "authors": [
+    {
+     "family": "Gill",
+     "given": "Crispin"
+    }
+   ],
+   "editors": [],
+   "check": {
+    "note": "Crispin Gill, *Plymouth* (Devon Books, 1993).",
+    "short": "Gill, *Plymouth*.",
+    "bib": "Gill, Crispin. *Plymouth*. Devon Books, 1993."
+   }
+  }
+ ],
+ "records": [
+  {
+   "id": "c8f3635d-23d6-4b95-900a-03df491a2d04",
+   "updated": "2027-01-01T04:50:43.665Z",
+   "record": "1851 census: Gloucester Place, Charles, Plymouth (Bell Stewart household)",
+   "item": {
+    "kind": "census",
+    "event": "census",
+    "authority": "England and Wales",
+    "date": "30 MAR 1851",
+    "place": "Gloucester Place, Charles, Plymouth, Devon",
+    "persons": "Bell Stewart",
+    "reference": "HO107/1879, fol. 200, p. 15, schedule 342",
+    "repository": "The National Archives, London",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "1851 census of England and Wales, Gloucester Place, Charles, Plymouth, Devon, folio 200, page 15, schedule 342, household of Bell Stewart; HO107/1879, The National Archives, London.",
+    "short": "1851 census, Charles, Plymouth, household of Bell Stewart.",
+    "bib": "England and Wales. Census of 1851. HO107. The National Archives, London."
+   }
+  },
+  {
+   "id": "0ec9e972-0e1c-4a72-a864-1ff184746e98",
+   "updated": "2027-01-01T04:50:43.460Z",
+   "record": "Charles, Plymouth: baptism register 1819, no. 95",
+   "item": {
+    "kind": "register",
+    "event": "baptism",
+    "recordType": "baptism register",
+    "parish": "Charles, Plymouth, Devon",
+    "date": "24 DEC 1819",
+    "reference": "p. 12, no. 95",
+    "persons": "Bell Hetherington",
+    "repository": "The Box, Plymouth",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Baptism of Bell Hetherington, 24 December 1819, Charles, Plymouth, Devon, Register of Baptisms, p. 12, no. 95, The Box, Plymouth.",
+    "short": "Baptism of Hetherington, Charles, Plymouth, 1819, no. 95.",
+    "bib": "Charles, Plymouth, Devon. Register of Baptisms. The Box, Plymouth."
+   }
+  },
+  {
+   "id": "bd4850ad-c867-41e3-ace6-a09ebf2f1f13",
+   "updated": "2027-01-01T04:50:43.525Z",
+   "record": "Charles, Plymouth: burial register 1855, no. 7",
+   "item": {
+    "kind": "register",
+    "event": "burial",
+    "recordType": "burial register",
+    "parish": "Charles, Plymouth, Devon",
+    "date": "3 MAR 1855",
+    "reference": "no. 7",
+    "persons": "John Symonds Ellis",
+    "repository": "The Box, Plymouth",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Burial of John Symonds Ellis, 3 March 1855, Charles, Plymouth, Devon, Register of Burials, no. 7, The Box, Plymouth.",
+    "short": "Burial of Ellis, Charles, Plymouth, 1855, no. 7.",
+    "bib": "Charles, Plymouth, Devon. Register of Burials. The Box, Plymouth."
+   }
+  },
+  {
+   "id": "9b1b0e12-aa15-4a83-9408-d5ef83fcc3a6",
+   "updated": "2027-01-01T04:50:43.940Z",
+   "record": "Gill on Plymouth",
+   "printed": {
+    "kind": "Book",
+    "title": "Plymouth: A New History",
+    "letter": false,
+    "page": "151",
+    "url": null,
+    "retrieved_on": null,
+    "details": {
+     "publisher": "Devon Books",
+     "pub_date": "1993"
+    },
+    "authors": [
+     {
+      "family": "Gill",
+      "given": "Crispin"
+     }
+    ],
+    "editors": []
+   },
+   "check": {
+    "note": "Crispin Gill, *Plymouth: A New History* (Devon Books, 1993).",
+    "short": "Gill, *Plymouth*.",
+    "bib": "Gill, Crispin. *Plymouth: A New History*. Devon Books, 1993."
+   }
+  },
+  {
+   "id": "4e86e102-593b-4de8-8cc4-cee8b3a18a7c",
+   "updated": "2027-01-01T04:50:43.265Z",
+   "record": "GRO birth certificate: Ann Ellis, 1843",
+   "item": {
+    "kind": "certificate",
+    "event": "birth",
+    "recordType": "certified copy of an entry of birth",
+    "authority": "General Register Office (England and Wales)",
+    "persons": "Ann Ellis",
+    "date": "3 NOV 1843",
+    "place": "Plymouth",
+    "gro": null,
+    "reference": ""
+   },
+   "check": {
+    "note": "Birth of Ann Ellis, 3 November 1843, Plymouth registration district; certified copy of an entry, General Register Office, England and Wales.",
+    "short": "Birth certificate of Ann Ellis, 1843.",
+    "bib": "England and Wales. General Register Office. Certified copies of entries of births."
+   }
+  },
+  {
+   "id": "7df96b1d-099e-4241-a261-9418a320952c",
+   "updated": "2027-01-01T04:50:43.205Z",
+   "record": "GRO death certificate: Richard Hetherington, 1859",
+   "item": {
+    "kind": "certificate",
+    "event": "death",
+    "recordType": "certified copy of an entry of death",
+    "authority": "General Register Office (England and Wales)",
+    "persons": "Richard Hetherington",
+    "date": "15 SEP 1859",
+    "place": "Plymouth",
+    "gro": {
+     "year": "1859",
+     "quarter": "September",
+     "volume": "5b",
+     "page": "163"
+    },
+    "reference": ""
+   },
+   "check": {
+    "note": "Death of Richard Hetherington, 15 September 1859, Plymouth registration district; copy of an entry, General Register Office, England and Wales, issued 14 December 2026, GRO reference 1859/S/Plymouth/05B/163.",
+    "short": "Death certificate of Richard Hetherington, 1859.",
+    "bib": "England and Wales. General Register Office. Certified copies of entries of deaths."
+   }
+  },
+  {
+   "id": "2b1c030f-43d4-44b2-a910-5198cbb8aa4b",
+   "updated": "2027-01-01T04:50:43.139Z",
+   "record": "GRO marriage certificate: Alan Steuart and Bell Ellis, 1846",
+   "item": {
+    "kind": "certificate",
+    "event": "marriage",
+    "recordType": "certified copy of an entry of marriage",
+    "authority": "General Register Office (England and Wales)",
+    "persons": "Alan Steuart and Bell Ellis",
+    "date": "5 JAN 1846",
+    "place": "East Stonehouse",
+    "gro": {
+     "year": "1846",
+     "quarter": "March",
+     "volume": "9",
+     "page": "555"
+    },
+    "reference": "no. 12"
+   },
+   "check": {
+    "note": "Marriage of Alan Steuart and Bell Ellis, 5 January 1846, East Stonehouse registration district, entry no. 12; copy of an entry, General Register Office, England and Wales, issued 14 December 2026, GRO reference 1846/M/East Stonehouse/09/555.",
+    "short": "Marriage certificate of Steuart and Ellis, 1846.",
+    "bib": "England and Wales. General Register Office. Certified copies of entries of marriages."
+   }
+  },
+  {
+   "id": "9cfc7376-dc3b-4f6d-9b99-eb812df06075",
+   "updated": "2027-01-01T04:50:43.073Z",
+   "record": "GRO marriage certificate: John Symonds Ellis and Bell Hetherington, 1842",
+   "item": {
+    "kind": "certificate",
+    "event": "marriage",
+    "recordType": "certified copy of an entry of marriage",
+    "authority": "General Register Office (England and Wales)",
+    "persons": "John Symonds Ellis and Bell Hetherington",
+    "date": "30 AUG 1842",
+    "place": "Plymouth",
+    "gro": {
+     "year": "1842",
+     "quarter": "September",
+     "volume": "9",
+     "page": "343"
+    },
+    "reference": "no. 179"
+   },
+   "check": {
+    "note": "Marriage of John Symonds Ellis and Bell Hetherington, 30 August 1842, Plymouth registration district, entry no. 179; copy of an entry, General Register Office, England and Wales, issued 14 December 2026, GRO reference 1842/S/Plymouth/09/343.",
+    "short": "Marriage certificate of Ellis and Hetherington, 1842.",
+    "bib": "England and Wales. General Register Office. Certified copies of entries of marriages."
+   }
+  },
+  {
+   "id": "53b25265-adb0-4cf3-8e43-07bc5575f3d7",
+   "updated": "2027-01-01T04:50:43.733Z",
+   "record": "Hanway Plumridge: letter to John Ellis, 6 SEP 1844",
+   "item": {
+    "kind": "letter",
+    "event": "letter",
+    "persons": "",
+    "writer": "Hanway Plumridge",
+    "recipient": "John Ellis",
+    "date": "6 SEP 1844",
+    "place": "",
+    "collection": "Ellis family papers",
+    "repository": "A. Holder",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Hanway Plumridge to John Ellis, 6 September 1844, Ellis family papers, in the possession of A. Holder.",
+    "short": "Plumridge to Ellis, 6 September 1844.",
+    "bib": "Ellis family papers. In the possession of A. Holder."
+   }
+  },
+  {
+   "id": "8a76883c-36ac-4a24-9209-1477435873cc",
+   "updated": "2027-01-01T04:50:44.123Z",
+   "record": "Headstone of John Ellis",
+   "item": {
+    "kind": "item",
+    "event": "item",
+    "title": "Headstone of John Ellis",
+    "date": "",
+    "reference": "",
+    "collection": "Ford Park Cemetery",
+    "repository": "",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": "8 JUL 2026"
+   },
+   "check": {
+    "note": "Headstone of John Ellis, Ford Park Cemetery, Plymouth; photographed 8 July 2026.",
+    "short": "Headstone of John Ellis.",
+    "bib": "Ford Park Cemetery, Plymouth. Headstones and memorials."
+   }
+  },
+  {
+   "id": "a29bc57a-607e-44de-ab94-f0ffe66c6515",
+   "updated": "2027-01-01T04:50:44.184Z",
+   "record": "John Ellis Stewart in Melbourne",
+   "item": {
+    "kind": "photograph",
+    "event": "photograph",
+    "title": "John Ellis Stewart in Melbourne",
+    "writer": "J. W. Lindt",
+    "date": "1890",
+    "reference": "",
+    "collection": "Stewart album",
+    "repository": "",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "J. W. Lindt, John Ellis Stewart in Melbourne, 1890, Stewart album.",
+    "short": "Lindt, John Ellis Stewart in Melbourne.",
+    "bib": "Lindt, J. W. John Ellis Stewart in Melbourne. 1890. Stewart album."
+   }
+  },
+  {
+   "id": "e67c2b0f-8c84-4d64-81ce-154774a67b2f",
+   "updated": "2027-01-01T04:50:43.999Z",
+   "record": "LBS page",
+   "printed": {
+    "kind": "Website",
+    "title": "Legacies of British Slavery",
+    "letter": false,
+    "page": null,
+    "url": "https://www.ucl.ac.uk/lbs/1",
+    "retrieved_on": "8 JUL 2026",
+    "details": {
+     "item_title": "Richard Hetherington"
+    },
+    "authors": [],
+    "editors": []
+   },
+   "check": {
+    "note": "“Richard Hetherington,” Legacies of British Slavery, accessed 8 July 2026, https://www.ucl.ac.uk/lbs/1.",
+    "short": "“Richard Hetherington.”",
+    "bib": "“Richard Hetherington.” Legacies of British Slavery. Accessed 8 July 2026. https://www.ucl.ac.uk/lbs/1."
+   }
+  },
+  {
+   "id": "8c1b0070-95c2-4d8a-a9b6-9d798a8d6b1e",
+   "updated": "2027-01-01T04:50:44.243Z",
+   "record": "Nuttall family Bible",
+   "item": {
+    "kind": "item",
+    "event": "item",
+    "title": "Nuttall family Bible",
+    "date": "1806",
+    "reference": "",
+    "collection": "Nuttall family Bible",
+    "repository": "",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Nuttall family Bible, 1806.",
+    "short": "Nuttall family Bible.",
+    "bib": "Nuttall family Bible."
+   }
+  },
+  {
+   "id": "02d66cc6-6854-4c30-b992-0e33ac57ca11",
+   "updated": "2027-01-01T04:50:43.396Z",
+   "record": "St Andrew, Plymouth: marriage register 1842, no. 179",
+   "item": {
+    "kind": "register",
+    "event": "marriage",
+    "recordType": "marriage register",
+    "parish": "St Andrew, Plymouth, Devon",
+    "date": "30 AUG 1842",
+    "reference": "p. 90, no. 179",
+    "persons": "John Symonds Ellis and Bell Hetherington",
+    "repository": "The Box, Plymouth",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": "1 DEC 2026"
+   },
+   "check": {
+    "note": "Marriage of John Symonds Ellis and Bell Hetherington, 30 August 1842, St Andrew, Plymouth, Devon, Register of Marriages, p. 90, no. 179, The Box, Plymouth; digital image, “Devon Marriages,” Findmypast, accessed 1 December 2026.",
+    "short": "Marriage of Ellis and Hetherington, St Andrew, Plymouth, 1842, no. 179.",
+    "bib": "St Andrew, Plymouth, Devon. Register of Marriages. The Box, Plymouth. Digital images, “Devon Marriages,” Findmypast."
+   }
+  },
+  {
+   "id": "98c45126-c1f7-487e-a5c9-a586b09f0f26",
+   "updated": "2027-01-01T04:50:43.873Z",
+   "record": "The Age, 23 JUN 1874, p. 3: Cruelty to Animals",
+   "printed": {
+    "kind": "Newspaper article",
+    "title": "The Age",
+    "letter": true,
+    "page": "3",
+    "url": null,
+    "retrieved_on": null,
+    "details": {
+     "pub_place": "Melbourne",
+     "item_title": "Cruelty to Animals",
+     "pub_date": "23 JUN 1874"
+    },
+    "authors": [
+     {
+      "whole": "Humanitas"
+     }
+    ],
+    "editors": []
+   },
+   "check": {
+    "note": "Humanitas, letter to the editor, *The Age* (Melbourne), 23 June 1874, p. 3.",
+    "short": "Humanitas, letter to the editor, *The Age*, 23 June 1874.",
+    "bib": "Humanitas. Letter to the editor. *The Age* (Melbourne), 23 June 1874."
+   }
+  },
+  {
+   "id": "43847f66-62ab-463f-abdc-06c08edea061",
+   "updated": "2027-01-01T04:50:43.801Z",
+   "record": "The Argus, 5 JUL 1871, p. 6: Society for the Prevention of Cruelty to Animals",
+   "printed": {
+    "kind": "Newspaper article",
+    "title": "The Argus",
+    "letter": false,
+    "page": "6",
+    "url": "http://nla.gov.au/nla.news-article5850803",
+    "retrieved_on": "13 FEB 2026",
+    "details": {
+     "pub_place": "Melbourne",
+     "item_title": "Society for the Prevention of Cruelty to Animals",
+     "pub_date": "5 JUL 1871",
+     "provider": "Trove"
+    },
+    "authors": [],
+    "editors": []
+   },
+   "check": {
+    "note": "“Society for the Prevention of Cruelty to Animals,” *The Argus* (Melbourne), 5 July 1871, p. 6, Trove, accessed 13 February 2026, http://nla.gov.au/nla.news-article5850803.",
+    "short": "“Society for the Prevention,” *The Argus*, 5 July 1871.",
+    "bib": "“Society for the Prevention of Cruelty to Animals.” *The Argus* (Melbourne), 5 July 1871. http://nla.gov.au/nla.news-article5850803."
+   }
+  },
+  {
+   "id": "fc94fd40-5137-418b-97e8-bf29decf62aa",
+   "updated": "2027-01-01T04:50:43.333Z",
+   "record": "Victoria marriage certificate: John Ellis Stewart and Emma Elizabeth Staton, 1890",
+   "item": {
+    "kind": "certificate",
+    "event": "marriage",
+    "recordType": "digital image of an entry of marriage",
+    "authority": "Registry of Births, Deaths and Marriages Victoria",
+    "persons": "John Ellis Stewart and Emma Elizabeth Staton",
+    "date": "22 MAY 1890",
+    "place": "Bourke, Victoria",
+    "reference": "no. 2887/1890"
+   },
+   "check": {
+    "note": "Marriage of John Ellis Stewart and Emma Elizabeth Staton, 22 May 1890, Bourke district, Victoria, registration no. 2887/1890; digital image of an entry, Registry of Births, Deaths and Marriages Victoria.",
+    "short": "Marriage register entry of Stewart and Staton, 1890.",
+    "bib": "Victoria. Registry of Births, Deaths and Marriages. Digital images of entries of marriages."
+   }
+  },
+  {
+   "id": "c6199c1b-7ca2-46e6-97ce-7adcb00d2056",
+   "updated": "2027-01-01T04:50:43.592Z",
+   "record": "Webber Street Chapel, Falmouth: birth register 1813",
+   "item": {
+    "kind": "register",
+    "event": "birth",
+    "recordType": "birth register",
+    "parish": "Webber Street Chapel, Falmouth, Cornwall",
+    "date": "26 DEC 1813",
+    "reference": "p. 3",
+    "persons": "John Symonds Ellis",
+    "repository": "The National Archives",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Birth of John Symonds Ellis, 26 December 1813, Webber Street Chapel, Falmouth, Cornwall, Register of Births and Baptisms, p. 3, The National Archives.",
+    "short": "Birth of Ellis, Falmouth, 1813.",
+    "bib": "Webber Street Chapel, Falmouth, Cornwall. Register of Births and Baptisms. The National Archives."
+   }
+  },
+  {
+   "id": "a1b1e5df-a9ae-441a-ad79-07f85a8267b2",
+   "updated": "2027-01-01T04:50:44.063Z",
+   "record": "Will",
+   "item": {
+    "kind": "will",
+    "event": "will",
+    "recordType": "will",
+    "persons": "Richard Hetherington",
+    "date": "1 DEC 1859",
+    "reference": "PROB 11/2001/123",
+    "repository": "",
+    "repositoryPlace": "",
+    "url": "",
+    "retrieved_on": ""
+   },
+   "check": {
+    "note": "Will of Richard Hetherington, 1 December 1859, PROB 11/2001/123.",
+    "short": "Will of Richard Hetherington, 1859.",
+    "bib": "[archive]. Wills. PROB 11."
+   }
+  }
+ ]
+}

@@ -5,7 +5,7 @@
 
 import { renderChapterNotes } from './render.js';
 import { citeSource, bibEntry, titleCase, end } from './chicago.js';
-import { missingFields, TYPE } from './types.js';
+import { missingFields, hasWording, TYPE } from './types.js';
 import { noteOrder } from '../notes.js';
 import { chapterHeading } from '../exporter.js';
 
@@ -76,7 +76,8 @@ export function chicagoCheck(book) {
     const f = src.fields || {};
     for (const k of missingFields(src)) addSrc(id, { rule: 'missing', text: `Missing ${k}.` });
     if (src.type === 'other') addSrc(id, { rule: 'typed', text: 'Typed by hand, so Scribiq cannot check it. Choose the right type and fill in the fields.' });
-    if (PUBLISHED.has(src.type)) {
+    if (hasWording(src) && /\[[^\]]+\]/.test(f.fullNote) && !/https?:\S*\[/.test(f.fullNote)) addSrc(id, { rule: 'gap', text: 'May have a gap in [brackets]: fill it in, in ReTrail, and import again.' });
+    if (PUBLISHED.has(src.type) && !hasWording(src)) {
       for (const k of ['title', 'container']) {
         const v = String(f[k] || '').trim();
         if (v && /[a-z]/.test(v) && titleCase(v) !== v) addSrc(id, { rule: `case-${k}`, text: `${k === 'title' ? 'Title' : 'Title of the larger work'} is not in Chicago title case. Suggested: “${titleCase(v).replace(/\*/g, '')}”.`, fix: { field: k, value: titleCase(v) } });
@@ -84,12 +85,12 @@ export function chicagoCheck(book) {
       const st = String(f.shortTitle || '').trim();
       if (st && st.replace(/^(A|An|The)\s+/i, '').split(/\s+/).length > 4) addSrc(id, { rule: 'short-long', text: `Short title “${st}” is longer than four words.` });
     }
-    for (const line of String(f.authors || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
+    if (!hasWording(src)) for (const line of String(f.authors || '').split('\n').map((x) => x.trim()).filter(Boolean)) {
       if (!line.includes(',') && !/^\{.*\}$/.test(line) && /^[A-Z][\w.'’-]*(\s+[A-Z][\w.'’-]*)+$/.test(line) && !/\b(Society|Office|Council|Committee|Department|Archives|Library|Museum|Company|Ltd|Inc|Board|Government|University|Centre|Center)\b/.test(line)) {
         addSrc(id, { rule: 'name-order', text: `Author “${line}” is not written as “Family, Given”, so the bibliography cannot put the surname first.` });
       }
     }
-    if (f.accessed && !f.url && !f.doi) addSrc(id, { rule: 'accessed-no-url', text: 'Has an access date but no URL.' });
+    if (!hasWording(src) && f.accessed && !f.url && !f.doi) addSrc(id, { rule: 'accessed-no-url', text: 'Has an access date but no URL.' });
     if ((f.url || f.doi) && !f.date && !f.modified && !f.accessed && PUBLISHED.has(src.type)) addSrc(id, { rule: 'need-accessed', text: 'Online, with no date of publication: Chicago asks for an access date (CMOS 13.15).' });
     const be = bibEntry(src, opts);
     if (be) for (const l of lintText(be)) addSrc(id, { rule: `bib-${l.rule}`, text: `Bibliography entry: ${l.text}` });

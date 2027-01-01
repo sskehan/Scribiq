@@ -139,11 +139,13 @@ export async function noteDialog(book, ch, note) {
         $('#nd-add', bd).classList.toggle('hidden', open);
         if (open) { $('#nd-q', bd).value = ''; drawList(); if (focus) setTimeout(() => $('#nd-q', bd).focus(), 30); }
       };
+      // A book or article kept as a record in ReTrail has the page it came from: offered, and easily typed over.
+      const pageFor = (id) => { const s = book.lib.get(id); return (s && s.retrail && s.retrail.page) || ''; };
       const choose = (id) => {
-        work.cites.push({ sourceId: id, locator: '', prefix: '' });
+        work.cites.push({ sourceId: id, locator: pageFor(id), prefix: '' });
         work.commentOnly = false; $('#nd-only', bd).checked = false;
         finder(false); drawCites();
-        const locs = bd.querySelectorAll('.cite-row .loc'); locs[locs.length - 1].focus();
+        const locs = bd.querySelectorAll('.cite-row .loc'); locs[locs.length - 1].focus(); locs[locs.length - 1].select();
       };
       // Sources this chapter already uses come first, most recently cited at the top.
       const inChapter = [];
